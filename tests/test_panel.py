@@ -93,3 +93,59 @@ class PanelTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read(pageSize=invalid)
         self.assertEqual(len(read(number=3)["turn"]["answer"]), 500)
+
+    def image_fixture(self):
+        import hashlib
+        data = b"\x89PNG\r\n\x1a\n" + b"x"*panel.IMAGE_PART + b"IEND\xaeB\x60\x82"
+        name = hashlib.sha256(data).hexdigest()+".png"
+        directory = self.folder / "images" / self.sid
+        directory.mkdir(parents=True)
+        file = directory / name
+        file.write_bytes(data)
+        ref = f"![截图 1](./images/{self.sid}/{name})"
+        self.path.write_text(f"<!-- codex-session-id: {self.sid} -->\n\n## 第 1 轮\n\n"
+                             f"**用户：** 原文〔截图〕\n\n{ref}\n\n**用户（补充）：** 第二张\n\n{ref}\n"
+                             f"\n**AI：** {ref}\n", encoding="utf8")
+        return file
+
+    def test_image_parts_and_positions(self):
+        import base64
+        file = self.image_fixture()
+        def read(**args):
+            return panel.browse(self.meta, dict(number=1, **args), self.home)
+        turn = read()["turn"]
+        self.assertEqual(turn["images"], 2)
+        self.assertEqual(len(turn["sections"]), 3)
+        self.assertIn("〔截图〕", turn["sections"][0])
+        self.assertIn("第二张", turn["sections"][1])
+        self.assertNotIn("refs", turn)
+        self.assertEqual(read(index=1)["parts"], 2)
+        self.assertEqual(read(index=2)["mime"], "image/png")
+        payload = "".join(read(index=2, part=i)["chunk"] for i in range(2))
+        self.assertEqual(base64.b64decode(payload, validate=True), file.read_bytes())
+        for bad in (-1, 2, True, 0.0):
+            self.assertIn("error", read(index=1, part=bad))
+        for bad in (0, 3, False, "../"):
+            self.assertIn("error", read(index=bad))
+
+    def test_image_boundaries(self):
+        from unittest.mock import patch
+        file = self.image_fixture()
+        args = {"number": 1, "index": 1}
+        def read():
+            return panel.browse(self.meta, args, self.home)
+        self.assertEqual(panel.browse({}, args, self.home)["error"], "thread")
+        with self.assertRaises(ValueError):
+            panel.route("tools/call", dict(name="read_shiye_image", arguments=dict(args,path="outside")))
+        with patch.object(panel, "IMAGE_LIMIT", 10):
+            self.assertEqual(read()["error"], "large")
+        file.write_bytes(b"changed")
+        self.assertEqual(read()["error"], "invalid")
+        file.unlink()
+        self.assertEqual(read()["error"], "missing")
+
+    def test_foreign_image_not_admitted(self):
+        self.image_fixture()
+        self.path.write_text(self.path.read_text('utf8').replace("images/"+self.sid, "images/other"),'utf8')
+        self.assertEqual(panel.browse(self.meta, {}, self.home)["images"],0)
+        self.assertIn("error",panel.browse(self.meta,dict(number=1,index=1),self.home))

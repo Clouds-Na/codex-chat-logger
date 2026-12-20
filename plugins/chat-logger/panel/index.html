@@ -138,9 +138,24 @@
 <footer>拾页　 /　 ORBIT</footer></section></main>
 <template id="card">
 <article><details><summary class="line"><b></b><svg class="ico"><use href="#arrow"/></svg></summary>
-<p class="row"><i>我</i><span></span></p>
-<p class="row"><i><svg class="ico"><use href="#spark"/></svg></i><span></span></p>
-</details></article>
+<div class="row"><i>我</i><div class="body"></div></div>
+<div class="row"><i><svg class="ico"><use href="#spark"/></svg></i><div class="body"></div></div>
+</details>
+<div class="preview"></div></article>
 </template>
+<dialog id="viewer" aria-label="本轮图片预览">
+ <div class="viewer-head">
+  <span id="position" aria-live="polite"></span>
+  <button id="dismiss" aria-label="关闭预览" autofocus>×</button>
+ </div>
+ <div id="stage"><img id="full" draggable="false" hidden alt=""><span id="feedback" role="status"></span></div>
+ <div class="viewer-tools">
+  <button id="backward" aria-label="上一张">‹</button>
+  <button id="minus" aria-label="缩小">−</button>
+  <button id="scale" title="恢复适应窗口大小" aria-label="恢复适应窗口大小">100%</button>
+  <button id="plus" aria-label="放大">+</button>
+  <button id="forward" aria-label="下一张">›</button>
+ </div>
+</dialog>
 <script>/*script*/</script>
 </body></html>

@@ -1,4 +1,6 @@
 """Read-only Shiye panel scoped to the host thread."""
+import base64
+import hashlib
 import json
 import os
 import re
@@ -17,11 +19,20 @@ HEADING = re.compile(r"^## 第 (\d+) 轮\n\n(?=\*\*用户：\*\*)", re.M)
 PAGE_SIZES = (5, 10, 20)
 
 
+@lru_cache(maxsize=1)
 def html():
     def read(name):
         return (ROOT / name).read_text(encoding="utf8")
-    return (read("index.html").replace("/*style*/", read("style.css"))
-            .replace("/*script*/", read("panel.js")).replace("__VERSION__", VERSION))
+    styles = "\n".join(map(read, ["style.css", "markdown/markdown.css", "images.css"]))
+    scripts = ["vendor/markdown-it.min.js", "vendor/purify.min.js",
+               "vendor/highlight.min.js", "vendor/katex.min.js",
+               "markdown/renderer.js", "images.js", "panel.js"]
+    # Each UMD bundle gets its own script scope in the offline MCP resource.
+    code = "</script>\n<script>".join(
+        re.sub(r"</script", lambda _: r"<\/script", read(name), flags=re.I)
+        for name in scripts)
+    return (read("index.html").replace("/*style*/", styles)
+            .replace("/*script*/", code).replace("__VERSION__", VERSION))
 
 
 def tool(name, title, properties, opens=False):
@@ -37,6 +48,11 @@ def tool(name, title, properties, opens=False):
 
 TOOLS = [
     tool("open_shiye", RESOURCE["name"], {}, True),
+    tool("read_shiye_image", "读取当前轮截图", {
+        "number": {"type": "integer", "minimum": 1},
+        "index": {"type": "integer", "minimum": 1},
+        "part": {"type": "integer", "minimum": 0},
+    }),
     tool("read_shiye", "读取当前会话", {
         "page": {"type": "integer", "minimum": 0},
         "pageSize": {"type": "integer", "enum": list(PAGE_SIZES)},
@@ -78,29 +94,78 @@ def parse(text, sid):
     for match in HEADING.finditer(text):
         if int(match[1]) == len(starts) + 1:
             starts.append(match)
-    image = re.compile(r"!\[截图 \d+\]\(\./images/" + re.escape(sid) + r"/[0-9a-f]{64}\.\w+\)")
+    image = re.compile(r"!\[截图 \d+\]\(\./images/" + re.escape(sid) + r"/([0-9a-f]{64}\.(?:png|jpg|gif|webp))\)")
     turns = []
     for n, match in enumerate(starts, 1):
         raw = text[match.end():starts[n].start() if n < len(starts) else None]
         question, _, answer = raw.partition("\n**AI：**")
         flags = []
-        image_count = len(image.findall(question))
+        refs = image.findall(question)
+        image_count = len(refs)
         if image_count:
             flags.append("image")
         if "\n**用户（补充）：**" in question:
             flags.append("extra")
         if "\n**状态：**" in question:
             flags.append("stop")
-        question = image.sub("〔截图〕", question.removeprefix("**用户：**")).strip()
+        question = question.removeprefix("**用户：**").strip()
         for label in ("用户（补充）", "状态"):
             question = question.replace(f"**{label}：**", label + "：")
-        turns.append(dict(n=n, question=question, answer=answer.strip(), flags=flags, images=image_count))
+        # Keep boundaries separate from literal placeholder text in user messages.
+        sections = image.split(question)[::2] if refs else []
+        turns.append(dict(n=n, question=image.sub("〔截图〕", question), answer=answer.strip(),
+                          flags=flags, images=image_count, sections=sections, refs=refs))
     return turns
 
 
 @lru_cache(maxsize=3)
 def load(path, sid, mtime, size):
     return parse(path.read_text(encoding="utf8"), sid)
+
+
+# Multiple of three so Base64 parts concatenate without internal padding.
+IMAGE_PART = 768 * 1024
+IMAGE_LIMIT = 16 * 1024 * 1024
+
+
+def image_part(folder, sid, turn, index, part):
+    if (type(index) is not int or not 1 <= index <= turn["images"]
+            or type(part) is not int or part < 0):
+        return {"error": "missing"}
+    # Only filenames captured by the session-specific regex can reach the filesystem.
+    name = turn["refs"][index - 1]
+    path = folder / "images" / sid / name
+    try:
+        if (path.resolve() != folder.resolve() / "images" / sid / name
+                or any(node.is_symlink() or getattr(node, "is_junction", lambda: False)()
+                       for node in (path, path.parent, path.parent.parent))
+                or not path.is_file()):
+            return {"error": "missing"}
+        with path.open("rb") as stream:
+            info = os.fstat(stream.fileno())
+            if info.st_nlink != 1:
+                return {"error": "invalid"}
+            if info.st_size > IMAGE_LIMIT:
+                return {"error": "large"}
+            if part * IMAGE_PART >= info.st_size:
+                return {"error": "invalid"}
+            data = stream.read(IMAGE_LIMIT + 1)
+    except (OSError, RuntimeError):
+        return {"error": "missing"}
+    if len(data) != info.st_size or hashlib.sha256(data).hexdigest() != path.stem:
+        return {"error": "invalid"}
+    magics = {
+        ".png": data.startswith(b"\x89PNG\r\n\x1a\n") and data.endswith(b"IEND\xaeB\x60\x82"),
+        ".jpg": data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9"),
+        ".gif": data.startswith((b"GIF87a", b"GIF89a")) and data.endswith(b";"),
+        ".webp": data.startswith(b"RIFF") and data[8:12] == b"WEBP",
+    }
+    if not magics.get(path.suffix):
+        return {"error": "invalid"}
+    start = part * IMAGE_PART
+    return dict(mime="image/" + ("jpeg" if path.suffix == ".jpg" else path.suffix[1:]),
+                digest=path.stem, parts=(len(data)+IMAGE_PART-1)//IMAGE_PART,
+                chunk=base64.b64encode(data[start:start+IMAGE_PART]).decode("ascii"))
 
 
 def browse(meta, args, home=HOME):
@@ -120,7 +185,10 @@ def browse(meta, args, home=HOME):
         n = args["number"]
         if type(n) is not int or not 1 <= n <= len(turns):
             return {"error": "missing"}
-        return {"turn": turns[n-1]}
+        turn = turns[n-1]
+        if "index" in args:
+            return image_part(path.parent, sid, turn, args["index"], args.get("part", 0))
+        return {"turn": {k: v for k, v in turn.items() if k != "refs"}}
     query = args.get("query", "").strip().lower()
     kind = args.get("kind", "all")
     page = args.get("page", 0)
@@ -140,7 +208,7 @@ def browse(meta, args, home=HOME):
         def excerpt(body, index):
             start = max(0, index - 24)
             return ("…" if start else "") + body[start:start+200].strip() + ("…" if len(body) > start+200 else "")
-        matches.append(dict(n=item["n"], flags=item["flags"], question=excerpt(q, qi),
+        matches.append(dict(n=item["n"], flags=item["flags"], images=item["images"], question=excerpt(q, qi),
                             answer=excerpt(a, ai) if not query or qi < 0 else ""))
     page = min(page, max(0, (len(matches)-1)//size))
     return dict(title=path.stem, total=len(turns), hits=len(matches), page=page,
@@ -164,8 +232,16 @@ def route(method, params):
         return dict(resourceTemplates=[])
     if method == "resources/read" and params.get("uri") == URI:
         return dict(contents=[dict(**RESOURCE, text=html())])
+    if method == "tools/call" and params.get("name") == "read_shiye_image":
+        args = params.get("arguments") or {}
+        if set(args) - {"number", "index", "part"} or not {"number", "index"} <= args.keys():
+            raise ValueError()
+        data = browse(params.get("_meta") or {}, args)
+        return dict(structuredContent=data, content=[dict(type="text", text="拾页 · 截图")])
     if method == "tools/call" and params.get("name") in ("open_shiye", "read_shiye"):
         args = params.get("arguments") or {}
+        if "index" in args:
+            raise ValueError()
         data = browse(params.get("_meta") or {}, {**args, "oldest": True})
         return dict(structuredContent=data, content=[dict(type="text", text=json.dumps(data, ensure_ascii=False))])
     raise ValueError()

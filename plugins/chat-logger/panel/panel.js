@@ -150,6 +150,7 @@ function onHost(event){
  const m=event.data;
  if(event.source!==parent||m?.jsonrpc!=='2.0')return;
  if(m.method==='ui/resource-teardown'){
+  gallery.clear();
   window.removeEventListener('message',onHost);
   send({id:m.id,result:{}});
  }else if(!m.method&&pending.has(m.id)){
@@ -164,26 +165,41 @@ async function read(args){
 function card(row){
  const node=$('card').content.firstElementChild.cloneNode(true);
  const details=node.querySelector('details');
- const [q,a]=node.querySelectorAll('.row span');
+ const [q,a]=details.querySelectorAll('.body');
+ const preview=node.querySelector('.preview');
+ for(const [i,text] of [row.question,row.answer].entries()){
+  if(!text)continue;
+  const line=details.querySelectorAll('.row')[i].cloneNode(true);
+  const label=reader.summary(i===0&&row.images?text.replaceAll('〔截图〕',''):text);
+  if(!label&&row.images)continue;
+  line.querySelector('.body').textContent=label;
+  preview.append(line);
+ }
+ preview.onclick=()=>{details.open=true};
  const heading=node.querySelector('b');
  heading.textContent='第 '+row.n+' 轮';
- function fill(turn){
-  q.textContent=turn.question;
-  a.textContent=turn.answer;
-  a.parentElement.hidden=!turn.answer;
+ if(row.images){
+  const badge=document.createElement('small');
+  badge.className='shot-count';
+  badge.textContent=row.images+' 张图片';
+  heading.after(badge);
  }
- fill(row);
+ a.parentElement.hidden=true;
  let loaded=false,loading=false;
  details.ontoggle=async()=>{
   if(!details.open||loaded||loading)return;
   loading=true;
+  q.textContent='正在读取全文…';
   try{
    const data=await read({number:row.n});
    if(!data.turn)throw Error();
-   fill(data.turn);
+   if(!node.isConnected)return;
+   gallery.render(q,data.turn);
+   a.parentElement.hidden=!data.turn.answer;
+   if(data.turn.answer)reader.render(a,data.turn.answer);
    loaded=true;
   }catch{
-   fill({question:row.question,answer:'全文读取失败，请收起后重试。'});
+   q.textContent='全文读取失败，请收起后重试。';
   }finally{loading=false}
  };
  return node;
@@ -195,6 +211,7 @@ function notice(text){
  $('records').replaceChildren(p);
 }
 async function show(target,reposition=false){
+ gallery.clear();
  const bar=document.querySelector('.pagination');
  const pinned=reposition&&bar.getBoundingClientRect().top<=1;
  const meta=document.querySelector('.meta');

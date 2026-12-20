@@ -43,11 +43,11 @@ article:hover{border-color:#bcb4ff4d}
 .line time{font:12px system-ui;color:#98a1c0}
 .line .ico{margin-left:auto;color:#9da7c8;width:16px;height:16px}
 .row{gap:10px;margin-top:10px;align-items:start;font-size:14px}
-.row+p{color:#aab5d3;font-size:13px;margin-top:7px}
+.row+.row{color:#aab5d3;font-size:13px;margin-top:7px}
 p{margin:0}
-.row span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row .body{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .row i{flex:none;width:21px;height:21px;display:grid;place-items:center;background:#36375a;color:#cfc8ff;border-radius:7px;font:12px system-ui}
-.row+p i{background:#203942;color:#8bddce}
+.row+.row i{background:#203942;color:#8bddce}
 .row i svg{width:14px;height:14px}
 footer{font:10px system-ui;letter-spacing:.22em;color:#848cb0;text-align:center;padding:9px 0}
 @media(max-width:620px){main{margin:0;max-width:none;border-radius:0;--pad:clamp(13px,4.3vw,24px)}}
@@ -80,7 +80,7 @@ header{gap:12px}.brand{margin-right:auto}#mode{width:57px;height:29px;border-rad
 .day .pagination{background:#f2f8fdeb}
 .day .pager b{color:#2a4c72}
 .day .pager button,.day article{background:#fff;border-color:#dae6f1;box-shadow:0 4px 12px #6389ae0c;color:var(--text)}
-.day .row i{color:#466db3;background:#e5f0ff}.day .row+p i{color:#148571;background:#dcf6ee}.day .row+p{color:#526e88}
+.day .row i{color:#466db3;background:#e5f0ff}.day .row+.row i{color:#148571;background:#dcf6ee}.day .row+.row{color:#526e88}
 .day .line .ico{color:#7690b0}.day article:hover{border-color:#91bae4}
 @media(max-width:380px){header{gap:9px}.brand{gap:5px}.brand span{padding-left:6px}.sync{font-size:11px}}
 /* Switch the reading area in one frame, including the sticky pager. */
@@ -127,7 +127,7 @@ article{transition:none}
 .sync:before{background:currentColor;box-shadow:none}
 @media(max-width:300px){.brand span,.sync{display:none}}
 .meta[hidden]{display:none}
-h1,.row span{overflow-wrap:anywhere;min-width:0}
+h1,.row .body{overflow-wrap:anywhere;min-width:0}
 .pagination{flex-wrap:wrap;gap:6px}
 .pager{margin-left:auto;gap:9px}
 .pager select{font:inherit;color:var(--text);background:#20253f;border:1px solid var(--line);height:30px;border-radius:9px;padding:0 5px}
@@ -139,7 +139,9 @@ summary{list-style:none}
 summary::-webkit-details-marker{display:none}
 summary .ico{transform:rotate(90deg)}
 details[open] summary .ico{transform:rotate(-90deg)}
-details[open] .row span{display:block;white-space:pre-wrap;user-select:text}
+details[open] + .preview{display:none}
+details[open] .row .body{display:block;white-space:pre-wrap;user-select:text;flex:1;overflow:visible}
+details[open] .row .body.md{white-space:normal}
 article{scroll-margin-top:72px}
 .notice{color:var(--sub);text-align:center;padding:24px 0}
 @media(max-width:380px){.pager{gap:5px;font-size:12px}.pager select{padding:0 2px}h2{font-size:14px}}

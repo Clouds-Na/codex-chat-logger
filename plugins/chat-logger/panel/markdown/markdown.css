@@ -1,0 +1,49 @@
+.preview{cursor:pointer}
+.preview .row .body{white-space:normal}
+details[open] .row+.row{margin-top:15px;padding-top:15px;border-top:1px solid var(--line);font-size:14px}
+.md{
+ --ink:#d0d9f1;--accent:#b5bcff;--wash:#aab0ff10;--paper:#11152b;
+ --key:#d4afff;--string:#94e4cf;--number:#ffc294;--comment:#9daac4;--fn:#98cdff;
+ color:var(--ink);line-height:1.78;overflow-wrap:anywhere;
+}
+.day .md{
+ --ink:#304c67;--accent:#305fba;--wash:#5583ce10;--paper:#f5f8fc;
+ --key:#8139af;--string:#08715d;--number:#ac4508;--comment:#5e7189;--fn:#155aac;
+}
+.md :is(h1,h2,h3,h4,h5,h6){line-height:1.45;color:var(--text);font-weight:650;margin:1.25em 0 .55em;letter-spacing:0}
+.md h1{font-size:1.35em}.md h2{font-size:1.22em}.md h3{font-size:1.12em}
+.md :is(h4,h5,h6){font-size:1em}.md :is(h5,h6){color:var(--accent)}
+.md :is(p,blockquote,ul,ol,table,.snippet){margin:.8em 0}
+.md :is(ul,ol){padding-left:1.55em}
+.md li+li{margin-top:.28em}.md li::marker{color:var(--accent)}
+.md li :is(ol,ul,p){margin:.24em 0}
+.md .task{list-style:none}.md input{margin:0 .55em 0 -1.4em;vertical-align:middle;accent-color:var(--accent)}
+.md blockquote{border-left:3px solid var(--accent);padding:.65em .9em;background:var(--wash);border-radius:0 8px 8px 0}
+.md hr{border:0;border-top:1px solid var(--line);margin:1.25em 0}
+.md a,.md button{color:var(--accent);cursor:pointer}.md a{text-underline-offset:3px}
+.md strong{color:var(--text)}
+.md table{display:block;overflow-x:auto;border-spacing:0;font-size:.94em}
+.md :is(th,td){text-align:left;white-space:nowrap;padding:6px 10px;border:solid var(--line);border-width:0 1px 1px 0}
+.md :is(th,td):first-child{border-left-width:1px}
+.md th{background:var(--wash);color:var(--text);border-top-width:1px}
+.md .align-right{text-align:right}.md .align-center{text-align:center}
+.md code{font: .91em/1.65 Consolas,monospace}
+.md :not(pre)>code{color:var(--accent);background:var(--wash);padding:.12em .3em;border-radius:4px}
+.md .snippet{overflow:hidden;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+.md .codebar{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--wash);padding:5px 11px;color:var(--sub);font:12px/1.6 system-ui}
+.md .codebar button{flex:none;padding:1px 4px}
+.md button:hover{text-decoration:underline}
+.md pre{margin:0;white-space:pre;overflow-x:auto;padding:11px 13px;font:inherit;line-height:1.5;tab-size:4}
+.md .hljs-comment,.md .hljs-quote{color:var(--comment);font-style:italic}
+.md :is(.hljs-keyword,.hljs-selector-tag,.hljs-meta,.hljs-tag){color:var(--key)}
+.md :is(.hljs-string,.hljs-regexp,.hljs-addition){color:var(--string)}
+.md :is(.hljs-number,.hljs-literal,.hljs-attr,.hljs-deletion){color:var(--number)}
+.md :is(.hljs-title,.hljs-type,.hljs-built_in,.hljs-name){color:var(--fn)}
+.md :is(.formula,.equation){max-width:100%;overflow-x:auto;font-size:1.13em;padding:.2em 0}
+.md .formula{display:inline-block;vertical-align:middle}
+.md .equation{display:block;text-align:center;margin:.6em 0}
+.md math{font-family:"Cambria Math",math}
+.md math[display=block]{width:max-content;margin:0 auto}
+.md>:first-child,.md blockquote>:first-child{margin-top:0}
+.md>:last-child,.md blockquote>:last-child{margin-bottom:0}
+@media(max-width:380px){.md blockquote{padding:.45em .55em}.md :is(ul,ol){padding-left:1.35em}}

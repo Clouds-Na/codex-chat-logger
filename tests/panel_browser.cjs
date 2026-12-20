@@ -1,0 +1,130 @@
+// Development only: node tests/panel_browser.cjs (Playwright + Edge).
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process');
+const html=execFileSync('python',['-B','-X','utf8','-c',
+ 'import sys;sys.path.insert(0,"plugins/chat-logger/panel");import server;print(server.html())'],{encoding:'utf8'});
+const question='**阅读测试** 和 ~~删除~~，行内代码 ' + '\x60a < b\x60';
+const code='def show(x):\n    print("<tag>", x)  # 中文\n';
+const answer=[
+ '# 标题\n\n> 注释\n\n- [x] 已完成\n- [ ] 计划\n\n1. 第一项\n2. 第二项',
+ '|左|中|右|\n|:--|:--:|--:|\n|'+ '宽'.repeat(65)+'|2|3|',
+ '数学 $a^2$ 和 \\(x+1\\)\n\n$$\n\\frac{1}{2}\n$$\n\n\\[\\sum_{i=1}^n i\\]',
+ '~~~python\n'+code+'~~~','~~~cpp\nint main() { return 0; }\n~~~',
+ '~~~js\nconst x = true;\n~~~','~~~unknown\n$x$ <b>文本</b>\n~~~',
+ '[链接](https://example.org/) ![不加载](https://example.invalid/image.png)',
+ '<button onclick="alert(1)">普通文字</button> [无效](javascript:void(0))',
+ '$\\badCommand$'
+].join('\n\n');
+(async()=>{
+ const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'});
+ try{
+  const page=await browser.newPage({viewport:{width:320,height:720},reducedMotion:'reduce'});
+  page.setDefaultTimeout(4500);
+  const errors=[],network=[],calls=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>{
+   if(r.request().url()==='https://example.invalid/')return r.fulfill({contentType:'text/html',body:'<style>*{margin:0;border:none}</style><iframe sandbox="allow-scripts" width="100%" height="710"></iframe>'});
+   network.push(r.request().url());return r.abort();
+  });
+  await page.goto('https://example.invalid/');
+  const png=await page.evaluate(()=>{
+   const c=document.createElement('canvas');c.width=1200;c.height=900;
+   c.getContext('2d').fillRect(0,0,1200,900);
+   return c.toDataURL().split(',')[1];
+  });
+  let missing=true;
+  const shots=()=>calls.filter(m=>m.params?.name==='read_shiye_image').length;
+  await page.exposeFunction('host',m=>{
+   calls.push(m);
+   if(m.method!=='tools/call')return {};
+   const {number,page=0,pageSize}=m.params.arguments;
+   if(m.params.name==='read_shiye_image'){
+    if(m.params.arguments.index===2&&missing)return {structuredContent:{error:'missing'}};
+    return {structuredContent:{mime:'image/png',parts:1,digest:'test',chunk:png}};
+   }
+   if(number===11)return {structuredContent:{turn:{n:number,question,answer,images:2,
+    sections:[question,'用户（补充）：第二张','']}}};
+   const data=number?{turn:{question,answer}}:{title:'测试',total:21,images:0,updated:'今日',page,pageSize,
+    rows:[{question,answer:answer.slice(0,180),n:page*pageSize+1,images:page?2:0}]};
+   return {structuredContent:data};
+  });
+  await page.evaluate(html=>{
+   window.onmessage=async e=>{const m=e.data;if(m.id)e.source.postMessage({jsonrpc:'2.0',id:m.id,result:await window.host(m)},'*')};
+   document.querySelector('iframe').srcdoc=html;
+  },html);
+  const frame=page.frameLocator('iframe'),loc=s=>frame.locator(s);
+  await loc('.preview').waitFor();
+  assert.equal(await loc('.md').count(),0);
+  assert(!(await loc('.preview').innerText()).includes('**'));
+  await loc('summary').click();
+  await loc('.md strong').waitFor();
+  const count=async (s,n)=>assert.equal(await loc(s).count(),n,s);
+  await count('.md math',4);
+  await count('.md input:disabled',2);
+  await count('.md input:checked',1);
+  await count('th.align-center',1);
+  await count('.md img,.md [onclick],.md script',0);
+  await count('.md a',1);
+  await count('.md .snippet',4);
+  await count('.md pre code:has(span)',3);
+  await count('.md code.language-unknown span',0);
+  for(const width of [320,510,760]){
+   await page.setViewportSize({width,height:720});
+   assert(await loc('body').evaluate(e=>e.scrollWidth<=innerWidth));
+   assert(await loc('table').evaluate(e=>e.scrollWidth>e.clientWidth));
+  }
+  await loc('.md a').click();
+  assert(calls.some(m=>m.method==='ui/open-link'&&m.params.url==='https://example.org/'));
+  // Stub clipboard to avoid modifying the user's clipboard.
+  await loc('body').evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>window.copied=s}}));
+  await loc('.codebar button').first().click();
+  assert.equal(await loc('body').evaluate(()=>window.copied),code);
+  await loc('#mode').click();
+  await count('html.day',0);
+  await loc('summary').click();
+  await loc('.preview').waitFor();
+  await loc('summary').click();
+  await loc('.md strong').waitFor();
+  assert.equal(calls.filter(m=>m.params?.arguments?.number).length,1);
+  await loc('#next').click();
+  await loc('.preview').waitFor();
+  await count('.md',0);
+  await loc('summary').click();
+  await loc('.md strong').waitFor();
+  await loc('.shot.ready').first().waitFor();
+  assert.equal(await loc('.shot-count').innerText(),'2 张图片');
+  await loc('.shot').last().scrollIntoViewIfNeeded();
+  await loc('.shot.failed').waitFor();
+  missing=false;
+  await loc('.shot.failed').click();
+  await loc('.shot.ready').nth(1).waitFor();
+  assert.equal(shots(),3);
+  await loc('.shot.ready').first().click();
+  await loc('#full').waitFor();
+  await loc('#plus').click();
+  assert.equal(await loc('#scale').innerText(),'125%');
+  await loc('#full').dblclick();
+  assert.equal(await loc('#scale').innerText(),'100%');
+  await page.keyboard.press('ArrowRight');
+  await loc('#full').waitFor();
+  assert.match(await loc('#position').innerText(),/2 \/ 2/);
+  await loc('#backward').click();
+  await loc('#full').waitFor();
+  await page.keyboard.press('Escape');
+  await loc('#viewer').waitFor({state:'hidden'});
+  await loc('summary').click();
+  await loc('summary').click();
+  await loc('.shot.ready').first().waitFor();
+  assert.equal(shots(),3);
+  await loc('#refresh').click();
+  await loc('.preview').waitFor();
+  await count('.md',0);
+  await loc('summary').click();
+  await loc('.shot.ready').first().waitFor();
+  assert(shots()>3);
+  assert.deepEqual(network,[]);
+  assert.deepEqual(errors,[]);
+  console.log('Panel browser checks passed');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
