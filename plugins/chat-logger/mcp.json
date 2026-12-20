@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "shiye_logs": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["-I", "-B", "-S", "-X", "utf8", "${PLUGIN_ROOT}/panel/server.py"],
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}

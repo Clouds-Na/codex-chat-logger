@@ -4,6 +4,19 @@
 
 [下载 v1.0.0 安装包](https://github.com/Clouds-Na/codex-chat-logger/releases/download/v1.0.0/codex-chat-logger-v1.0.0.zip) · [发布说明](https://github.com/Clouds-Na/codex-chat-logger/releases/tag/v1.0.0) · [安装与升级](#安装与升级) · [MIT 许可证](LICENSE)
 
+## v1.1.0-beta.1 · 拾页测试版
+
+[下载测试版 ZIP](https://github.com/Clouds-Na/codex-chat-logger/releases/download/v1.1.0-beta.1/codex-chat-logger-v1.1.0-beta.1.zip) · [测试版说明](https://github.com/Clouds-Na/codex-chat-logger/releases/tag/v1.1.0-beta.1)
+
+本分支提供测试版。需要稳定版时，请使用页首 v1.0.0 安装包。测试版沿用稳定版的自动记录功能，并通过本地 Python MCP 服务提供只读面板。
+
+1. 下载测试版 ZIP，按下方手动安装步骤操作，核对插件版本为 `1.1.0-beta.1`。若用 AI 协助安装，请明确要求安装这个版本。
+2. 在支持会话侧栏应用的 Codex 桌面端打开本地项目，完成一轮对话后，在右侧「+」菜单中打开「拾页 · 会话日志」。
+3. 查看当前日志的标题、轮数、截图引用数和文件更新时间。默认按时间正序每页 10 条，可切换 5、10 或 20 条。点击轮次展开纯文本，点击右上角刷新读取新增记录。
+4. 用右上角开关切换晴空与星河主题。搜索、重置、设置和导出暂未开放，截图仅显示占位。
+
+面板需要宿主提供当前会话标识，并依赖本机的会话源文件和已生成的 Markdown。面板读取日志无需更改原文件。升级前请备份日志。如需回退，使用页首稳定版解压至干净目录，重新注册对应市场并安装，避免混用两个版本的文件。
+
 ## 一轮对话的记录示例
 
 > **第 1 轮**
@@ -24,7 +37,7 @@
 
 - **一会话一文件**。用桌面端标题命名，改名后在下一轮同步。同名文件自动加序号。
 - **保留原文**。保留代码块、表格与链接，过滤进度说明、工具调用与 Token 统计。
-- **本地运行**。仅依赖 Python 标准库，无需 API 密钥、额外模型调用或常驻服务。
+- **本地运行**。仅依赖 Python 标准库，无需 API 密钥或额外模型调用。
 
 > 启用并信任后，所有能加载此插件的本地项目都可能写入明文历史。当前版本没有项目开关，也不会修改 Git 忽略规则。提交或分享项目之前请检查日志目录。首行 HTML 注释包含会话 ID。
 
@@ -55,7 +68,7 @@ codex plugin marketplace add . --json
 codex plugin add chat-logger@local-chat-logs --json
 ```
 
-逐行检查结果。如果 `local-chat-logs` 已指向当前目录，跳过 `marketplace add`。若指向别处，先核对安装来源。安装成功后确认输出的版本为 `1.0.0`。无需 pip 或手动修改全局 hooks.json。
+逐行检查结果。如果 `local-chat-logs` 已指向当前目录，跳过 `marketplace add`。若指向别处，先核对安装来源。安装后核对所选版本号（稳定版 `1.0.0` 或测试版 `1.1.0-beta.1`）。无需 pip 或手动修改全局 hooks.json。
 
 **从旧版本升级**。先备份会话日志。若使用独立的 ZIP 安装目录，核对市场路径后，在原市场根目录更新包内的 `.agents/` 和 `plugins/chat-logger/` 文件，避免多套一层目录。若使用 Git 仓库，更新至对应版本。重新运行上面的 `codex plugin add` 命令。旧日志保留原排版，旧版已跳过的图片和轮次不会自动补写。
 
@@ -94,6 +107,7 @@ codex plugin add chat-logger@local-chat-logs --json
 | `plugins/chat-logger/plugin.json` | 插件清单与版本号 |
 | `plugins/chat-logger/hooks/hooks.json` | 异步 Stop 和 Interrupt 事件配置 |
 | `plugins/chat-logger/scripts/logger.py` | 对话提取、增量同步与文件管理 |
+| `plugins/chat-logger/panel/` 和 `mcp.json` | 拾页界面及本地读取服务 |
 | `tests/` | 自动化测试 |
 
 测试仅随源码提供。在源码根目录运行 `python -B -m unittest discover -s tests -v`。测试使用临时目录和合成记录，不会安装或信任插件。

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN" class="day">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾页 · 会话日志</title>
+<style>/*style*/</style>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.7 10a8.5 8.5 0 1 1 .9 6"/></symbol>
+<symbol id="export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 14v5q0 2 2 2h12q2 0 2-2v-5"/></symbol>
+<symbol id="settings" viewBox="0 0 24 24"><path d="m9.6 2-.7 2.6-2 .95-2.6-.7L2 9l2 2v2l-2 2 2.3 4.1 2.6-.7 2 .95.7 2.65h4.8l.7-2.65 2-.95 2.6.7L22 15l-2-2v-2l2-2-2.3-4.15-2.6.7-2-.95L14.4 2Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></symbol>
+<symbol id="msg" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-9 9q-2 0-4-1l-5 1 1-5a9 9 0 1 1 17-4Z"/><path d="M8 12h.1m3.9 0h.1m3.9 0h.1"/></symbol>
+<symbol id="pic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.7"/><path d="m4 18 5-4 3 3 5-6 4 4"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="spark" viewBox="0 0 24 24"><path d="M10 3q0 9 9 9-9 0-9 9 0-9-9-9 9 0 9-9ZM19 2v6m-3-3h6"/></symbol>
+</defs></svg>
+<main>
+<div class="sky"><header>
+<div class="brand"><svg viewBox="0 0 36 36" width="32" height="32"><circle cx="18" cy="18" r="11" fill="#b9b0ff"/><ellipse rx="18" ry="5" cx="18" cy="18" transform="rotate(-35 18 18)" fill="none" stroke="#f3eeff" stroke-width="1.7"/><path fill="#ffe3ad" d="M28 0q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6"/></svg><b>拾页</b><span>会话日志</span></div>
+<button class="sync" id="refresh" title="重新读取当前日志" disabled>读取中</button><button id="mode" role="switch" aria-label="晴空漫游亮色主题" aria-checked="true" title="切换到星河远航">
+<svg viewBox="0 0 56 28"><g class="nightGlyph" fill="#fffacd"><circle cx="9" cy="17" r="1"/><circle cx="24" cy="14" r="1.3"/><path d="M15 4l1.6 4 4 1-4 1-1.6 4-1-4-4-1 4-1Z"/></g><g class="sunGlyph" fill="white"><path d="M30 20q-1-5 4-5a6 6 0 0 1 12-1q7-1 6 6Z"/><circle cx="48" cy="8" r="1.4"/></g>
+<g id="knob"><circle cx="15" cy="14" r="11.4" fill="white"/><g class="sunGlyph"><circle cx="15" cy="14" r="5.5" fill="#ffb126"/><path d="M15 5v2m0 14v2M6 14h2m14 0h2M9 8l1 1m10 10 1 1M9 20l1-1M20 9l1-1" stroke="#ffaa18" stroke-width="1.5" stroke-linecap="round"/></g><path class="nightGlyph" d="M16 6A8 8 0 1 0 23 17Q12 18 16 6" fill="#6355ac"/></g></svg></button></header>
+<svg id="daylight" viewBox="0 0 580 238" role="img" aria-label="晴空漫游。螺旋桨飞机向左飞，鸟群和云朵向右掠过。">
+<defs>
+<linearGradient id="blue" x2=".16" y2="1"><stop stop-color="#96d6ff"/><stop offset=".52" stop-color="#80c9fb"/><stop offset="1" stop-color="#dbf3ff"/></linearGradient>
+<radialGradient id="halo"><stop stop-color="#fffac3" stop-opacity=".96"/><stop offset=".26" stop-color="#fff9ce" stop-opacity=".74"/><stop offset="1" stop-color="#e6fffb" stop-opacity="0"/></radialGradient>
+<linearGradient id="mist" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#e2f5ff"/></linearGradient>
+<linearGradient id="airframe" x2="0" y2="1"><stop stop-color="#ffeb80"/><stop offset=".35" stop-color="#ffc43b"/><stop offset=".66" stop-color="#ff9b1e"/><stop offset="1" stop-color="#d76229"/></linearGradient>
+<linearGradient id="glass" x2=".4" y2="1"><stop stop-color="#dcfafb"/><stop offset=".28" stop-color="#69d8e9"/><stop offset=".76" stop-color="#3d81b0"/><stop offset="1" stop-color="#256091"/></linearGradient>
+<linearGradient id="wing" x2="0" y2="1"><stop stop-color="#fff4a2"/><stop offset=".75" stop-color="#ffbb23"/><stop offset="1" stop-color="#ff9734"/></linearGradient>
+<linearGradient id="stream"><stop stop-color="white" stop-opacity="0"/><stop offset=".7" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity=".3"/></linearGradient>
+<g id="puff"><path fill="#d4edff" d="M-101 0Q-94-26-67-23C-59-54-26-57-12-39C7-72 56-55 52-23Q86-31 106 2Q1 18-101 0Z"/>
+<path fill="url(#mist)" d="M-105-2Q-95-23-71-20C-69-42-42-49-29-41C-15-84 48-75 45-36Q68-42 77-21Q97-21 104-4Q68 1 46-4Q31 8 7 2Q-12 10-36-2Q-77 5-105-2Z"/>
+<path fill="#d1ecff" d="M-79-1Q-50-3-39-13Q-16-5-3-17Q16-31 36-17Q51-30 70-19Q47-20 39-9Q8-14-5-3Q-40 6-79-1Z" opacity=".65"/></g>
+</defs>
+<rect width="580" height="238" fill="url(#blue)"/>
+<circle cx="106" cy="100" r="99" fill="url(#halo)"/><circle cx="106" cy="100" r="28" fill="#fffbdc" opacity=".5"/><circle cx="106" cy="100" r="23" fill="#fff5a8" stroke="#fffde5" stroke-width="3"/>
+<g fill="#fff" opacity=".83"><path d="M169 90q3 1 5-6 0 7 6 6-6 2-6 7-1-7-5-7M448 141q5 1 6-6 1 7 6 6-6 2-6 7-1-7-6-7"/><circle cx="211" cy="63" r="2"/><circle cx="482" cy="121" r="1.7"/></g>
+<g id="far"></g><g id="birds"></g><g id="wind"></g>
+<g id="plane">
+<path fill="#cf6921" d="M-10 -7L-3-41Q1-44 12-41L32-8Z"/>
+<path fill="#fff4b8" d="M-4-31L-3-36 15-36 18-31Z"/>
+<path fill="#fcac2a" d="M54-7L76-35Q79-40 89-38L86-3Z"/>
+<path fill="#fff6ce" d="M68-25L72-30 88-30 87-25Z"/>
+<path fill="#e87131" d="M74-32Q78-41 89-38L89-33Z"/>
+<path fill="url(#glass)" stroke="#2e577c" stroke-width="2" d="M-40-13Q-33-38-11-37Q9-36 21-11Z"/>
+<path fill="none" stroke="white" stroke-width="3" opacity=".72" stroke-linecap="round" d="M-31-22Q-26-30-17-31M-12-31L-13-30"/>
+<path fill="none" stroke="#28527a" stroke-width="3" d="M-17-36Q-23-28-22-13M-5-35Q0-30 2-12"/>
+<path fill="url(#airframe)" d="M-65-11Q-56-17-33-17L7-15Q40-12 84-8Q98-6 86 0Q36 17-4 20Q-51 23-65 13Z"/>
+<path fill="#fff5d9" d="M-65-4Q-37 5 87-5Q35 6-6 8Q-48 12-65 5Z"/>
+<path fill="#c46025" opacity=".7" d="M-63 9Q-39 18-8 17L62 7Q18 21-20 20Q-52 20-63 12Z"/>
+<path d="M-69-10Q-62-16-53-14L-52 17Q-62 17-69 10Z" fill="#314b72"/>
+<path d="M-69-8L-54-11V-5L-69-3Z" fill="#64799c"/>
+<path d="M-53-14L-52 17" stroke="#ffea94" stroke-width="3"/>
+<path d="M-43-8v7m5-7v7m5-7v7" stroke="#9e5427" stroke-linecap="round" stroke-width="2"/>
+<path fill="#dd7524" d="M-14 6L14 46Q17 49 34 47L21 5Z"/>
+<path fill="url(#wing)" d="M-18 4Q-9 0 15 2L35 43Q23 47 12 43Z"/>
+<path fill="#fff6d7" d="M1 29L25 24L28 30L6 35Z"/>
+<path fill="#e46130" d="M9 39L32 36L35 43Q23 47 12 43Z"/>
+<path fill="#ffb726" stroke="#e38825" stroke-width="1.3" d="M62-3L84 10Q96 12 96 8L82-5Z"/>
+<circle cx="46" cy="-3" r="8" fill="#fff7d6"/><circle cx="46" cy="-3" r="5.7" fill="#3d7aa5"/>
+<path d="M46-8l1.3 3.7 4 .2-3 2.5 1 3.7L46 0l-3.3 2.1 1-3.7-3-2.5 4-.2Z" fill="white"/>
+<g transform="translate(-74 0)"><ellipse rx="7" ry="39" fill="#fff" opacity=".26"/>
+<g id="prop"><path d="M0 0Q-9-23-3-37Q0-42 3-35L1 0Q9 24 3 37Q0 42-3 35Z" fill="#345178"/><path d="M-4-32H3M-3 32H4" stroke="#fff5d7" stroke-width="4"/></g>
+<path d="M-10 0Q-7-8 5-7V7Q-7 8-10 0" fill="#f67a32"/><path d="M-7-2Q-3-6 3-5" fill="none" stroke="#ffe67a" stroke-width="2"/></g>
+</g><g id="near"></g>
+</svg><svg id="space" viewBox="0 0 580 238" role="img" aria-label="星空中，火箭沿弧形航线从地球飞向月球，再返回地球">
+<defs>
+<radialGradient id="sea" cx=".73" cy=".23" r=".82"><stop stop-color="#94effc"/><stop offset=".4" stop-color="#359cf4"/><stop offset=".79" stop-color="#355bbb"/><stop offset="1" stop-color="#202d79"/></radialGradient>
+<radialGradient id="shade" cx=".74" cy=".25" r=".77"><stop offset=".34" stop-color="#252772" stop-opacity="0"/><stop offset=".8" stop-color="#1d205e" stop-opacity=".36"/><stop offset=".97" stop-color="#101842" stop-opacity=".69"/><stop offset="1" stop-color="#83caff" stop-opacity=".56"/></radialGradient>
+<radialGradient id="aura"><stop offset=".5" stop-color="#5fbaff" stop-opacity=".65"/><stop offset="1" stop-color="#447cff" stop-opacity="0"/></radialGradient>
+<radialGradient id="gold"><stop offset=".35" stop-color="#ffda96" stop-opacity=".42"/><stop offset="1" stop-color="#ffc49a" stop-opacity="0"/></radialGradient>
+<radialGradient id="luna" cx=".26" cy=".24" r=".83"><stop stop-color="#fffde6"/><stop offset=".52" stop-color="#ffe3ae"/><stop offset=".78" stop-color="#dfa889"/><stop offset=".94" stop-color="#ae7889"/><stop offset="1" stop-color="#ffd798"/></radialGradient>
+<linearGradient id="body" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#f3f5ff"/><stop offset="1" stop-color="#948dcf"/></linearGradient>
+<linearGradient id="flare"><stop stop-color="#ef70ff" stop-opacity="0"/><stop offset=".65" stop-color="#ff9259"/><stop offset="1" stop-color="#fff2ac"/></linearGradient>
+<clipPath id="globe"><circle r="69"/></clipPath>
+<path id="orbit" d="M154 124 C200 66 340 53 424 103 C484 140 411 187 321 188 C221 190 119 171 154 124Z"/>
+<path id="star" d="M0-6Q.6-.6 5 0Q.5.7 0 6Q-.6.6-5 0Q-.8-.7 0-6" fill="#fff4d4"/>
+</defs>
+<g id="stars"></g>
+<g opacity=".95"><use href="#star" x="158" y="67"/><use href="#star" x="378" y="43"/><use href="#star" x="539" y="176"/><use href="#star" x="239" y="150"/><use href="#star" x="404" y="205"/><use href="#star" x="37" y="87"/></g>
+<g transform="translate(72 157)">
+<circle r="110" fill="url(#aura)"/><circle r="70" fill="#9ce6ff"/>
+<g clip-path="url(#globe)"><circle r="69" fill="url(#sea)"/>
+<g fill="#68dbb8">
+<path d="M-58-50l14-5 13-3 12 4 4 6-10 2-4 6 9 5 8-3 7 5-10 9-14 3-1 7-8 7 6 12 5 1-2-6 8 2 10 10 11 1 9 9 12 6-4 10-11 3-3 11-11 12-4 9-6-9 1-17-6-10-2-18-16-8-5-12-12-4-9-16Z"/>
+<path d="M4-69l10 5-2 10-15 9-7-5-8-10Z"/>
+<path d="M19-43l8 2 7-10 3-12 20 11 17 19-10 14-10 2-13-7-4 4-7-1-5-8-2 3-9-4 6-6Z"/>
+<path d="M17-21l10 3 6-3 13 10 15 1-3 8-11 13-5 18-9 5-4-7-5-19-14-3-6-12 6-9Z"/>
+<path d="m54 24 5-9 3 2-2 7-5 4Z"/></g>
+<g fill="none" stroke="#fff" stroke-linecap="round" opacity=".73">
+<path d="M-69-16Q-45-35-21-29T16-38M25-50q19-5 31 7M-20 1Q-13-7 2-4m36 33q14-7 18-17M-54 31q22 8 37-2M-13 52q20 5 41-9" stroke-width="3.4"/>
+<path d="M-58-18q15-11 30-7M-42 15q14 5 21 0M-30 49q23 13 47 3M35-4q16-7 31 2m-79-33 9-1" stroke-width="1.6"/></g>
+<circle r="69" fill="url(#shade)"/></g></g>
+<g transform="translate(495 113)"><circle r="78" fill="url(#gold)"/>
+<circle r="39" fill="url(#luna)"/><g fill="#bb7958" fill-opacity=".32" stroke="#fff6cc" stroke-opacity=".45">
+<ellipse cx="-13" cy="-14" rx="9" ry="7" transform="rotate(-25 -13 -14)"/><circle cx="8" cy="9" r="8"/><ellipse cx="20" cy="-17" rx="5" ry="8" transform="rotate(-30 20 -17)"/><circle cx="-23" cy="7" r="4"/><circle cx="-5" cy="24" r="4"/><circle cx="1" cy="-26" r="3"/><circle cx="-9" cy="-1" r="2"/><circle cx="29" cy="-1" r="2"/></g></g>
+<use href="#orbit" fill="none" stroke="#c7c4ff" stroke-width="1.25" stroke-dasharray="3 6" stroke-linecap="round" opacity=".6"/>
+<g id="flight"><g id="rocket">
+<path fill="url(#flare)" d="M-17-5Q-31-6-54 0Q-30 6-17 5Z"><animate attributeName="d" dur=".23s" repeatCount="indefinite" values="M-17-5Q-31-6-54 0Q-30 6-17 5Z;M-17-4Q-30-5-44 0Q-30 5-17 4Z;M-17-5Q-31-6-54 0Q-30 6-17 5Z"/></path>
+<path d="m-16-3-19 3 19 3Z" fill="#fff4b7"/>
+<path d="M-13-5q-3-7-9-12 15-1 23 11V6q-8 12-23 11 6-5 9-12Z" fill="#ff796d"/>
+<path fill="#9f94ed" d="M-18-6h7V6h-7Z"/>
+<path fill="url(#body)" d="M-14-7Q8-15 26 0 8 15-14 7Z"/>
+<path fill="#ff826e" d="M13-7Q21-4 26 0q-5 4-13 7Z"/>
+<circle cx="4" r="6.1" fill="#7673bb"/><circle cx="4" r="4.3" fill="#4fc9ee"/><path d="m1-1 3-2" stroke="white" stroke-linecap="round" stroke-width="1.6"/>
+<path d="M-6 0-20-2-23 0l3 2Z" fill="#ff917e"/>
+</g></g></svg></div>
+<div class="tools" aria-label="工具栏">
+<button disabled aria-disabled="true" style="--c:#a8c9ff"><i><svg class="ico"><use href="#search"/></svg></i>搜索</button>
+<button disabled aria-disabled="true" style="--c:#ffb9a7"><i><svg class="ico"><use href="#reset"/></svg></i>重置</button>
+<button disabled aria-disabled="true" style="--c:#c9afff"><i><svg class="ico"><use href="#settings"/></svg></i>设置</button>
+<button disabled aria-disabled="true" style="--c:#8aebda"><i><svg class="ico"><use href="#export"/></svg></i>导出</button>
+</div>
+<section class="session">
+<svg viewBox="0 0 160 130" fill="none" stroke="#c8bcff" stroke-width=".8">
+<g transform="rotate(-31 89 70)">
+<circle cx="89" cy="70" r="36" fill="#8e83ee" opacity=".18"/>
+<circle cx="89" cy="70" r="36" opacity=".55"/>
+<ellipse cx="89" cy="70" rx="77" ry="13"/>
+<ellipse cx="89" cy="70" rx="65" ry="8" opacity=".6"/>
+<path d="M54 80 Q86 91 124 80 M61 49 Q89 59 117 49M68 42 Q89 49 110 42" opacity=".48"/>
+<circle cx="27" cy="78" r="3" fill="#f5d7b4"/></g>
+<use href="#star" x="55" y="26"/><use href="#star" x="124" y="87"/></svg>
+<div class="heading"><svg class="ico"><use href="#book"/></svg>当前会话</div>
+<h1 id="title">正在读取当前会话…</h1>
+<div class="meta" hidden><span><svg class="ico"><use href="#msg"/></svg><output id="count"></output></span><span><svg class="ico"><use href="#pic"/></svg><output id="images"></output></span><span><svg class="ico"><use href="#clock"/></svg><output id="updated"></output></span></div>
+</section>
+<div class="pagination"><h2>对话记录</h2><div class="pager">
+<select id="size" disabled aria-label="每页展示条数"><option value="5">5 条/页</option><option value="10" selected>10 条/页</option><option value="20">20 条/页</option></select>
+<button id="prev" disabled aria-label="上一页"><svg class="ico" style="transform:rotate(180deg)"><use href="#arrow"/></svg></button>
+<span aria-live="polite"><b id="page">–</b> / <span id="pages">–</span></span>
+<button id="next" disabled aria-label="下一页"><svg class="ico"><use href="#arrow"/></svg></button></div></div>
+<section class="list"><div id="records"></div>
+<footer>拾页　 /　 ORBIT</footer></section></main>
+<template id="card">
+<article><details><summary class="line"><b></b><svg class="ico"><use href="#arrow"/></svg></summary>
+<p class="row"><i>我</i><span></span></p>
+<p class="row"><i><svg class="ico"><use href="#spark"/></svg></i><span></span></p>
+</details></article>
+</template>
+<script>/*script*/</script>
+</body></html>
