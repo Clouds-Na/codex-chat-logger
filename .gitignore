@@ -1,0 +1,13 @@
+# Local chat exports and project notes
+会话日志/
+/备忘录.md
+
+# Local release artifacts
+/dist/
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/

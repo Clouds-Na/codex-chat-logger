@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "chat-logger",
+  "version": "0.1.0",
+  "description": "在本地会话每轮完成后，将用户原文与最终回复保存到工作目录的会话日志文件夹。首次同步会补全历史。",
+  "extensions": {"com.openai": {
+    "interface": {
+      "displayName": "会话日志",
+      "shortDescription": "按会话自动保存 Markdown 对话记录",
+      "category": "Productivity"
+    },
+    "hooks": "./hooks/hooks.json"
+  }}
+}

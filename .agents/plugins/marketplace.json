@@ -1,0 +1,10 @@
+{
+  "name": "local-chat-logs",
+  "interface": {"displayName": "会话日志工具"},
+  "plugins": [{
+    "name": "chat-logger",
+    "source": {"source": "local", "path": "./plugins/chat-logger"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Productivity"
+  }]
+}
