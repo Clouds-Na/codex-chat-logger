@@ -1,8 +1,24 @@
 # Codex Chat Logger · 会话日志
 
-让 Codex 在每轮对话结束后，自动把你的提问和 AI 最终回复保存为本地 Markdown。
+把 Codex 对话自动保存为项目里的 Markdown。提问、补充消息、截图和最终回答按轮次排列，复制整个 `会话日志/` 文件夹即可离线阅读。
 
-[下载 v0.1.0 安装包](https://github.com/Clouds-Na/codex-chat-logger/releases/download/v0.1.0/codex-chat-logger-v0.1.0.zip) · [查看发布说明](https://github.com/Clouds-Na/codex-chat-logger/releases/tag/v0.1.0) · [MIT 许可证](LICENSE)
+[下载 v1.0.0 安装包](https://github.com/Clouds-Na/codex-chat-logger/releases/download/v1.0.0/codex-chat-logger-v1.0.0.zip) · [发布说明](https://github.com/Clouds-Na/codex-chat-logger/releases/tag/v1.0.0) · [安装与升级](#安装与升级) · [MIT 许可证](LICENSE)
+
+## 一轮对话的记录示例
+
+> **第 1 轮**
+>
+> **用户：** 帮我做一个网页。
+>
+> **用户（补充）：** 使用深色主题。
+>
+> **用户（补充）：** 再加一个侧边栏。
+>
+> **状态：** ⏹️ 用户主动中止
+>
+> **状态：** ▶️ 用户恢复任务
+>
+> **AI：** 网页已完成。
 
 假设你已经和 Codex 聊了 100 轮。安装后继续原会话，第 101 轮完成时，插件会把这 101 轮写到 `会话日志/梳理插件开发需求.md`。第 102 轮只追加新内容。其他未继续的会话保持原样。
 
@@ -12,13 +28,21 @@
 
 > 启用并信任后，所有能加载此插件的本地项目都可能写入明文历史。当前版本没有项目开关，也不会修改 Git 忽略规则。提交或分享项目之前请检查日志目录。首行 HTML 注释包含会话 ID。
 
-## 安装
+## 截图与离线阅读
 
-已在 Windows、Python 3.12 和支持插件 Hook 的 Codex 上验证。其他平台尚未验证。
+首次遇到可提取的图片时，插件把图片保存到 `会话日志/images/<会话 ID>/`。Markdown 在对应的用户提问或补充消息后使用相对路径引用图片。每个会话内按 SHA-256 去重，重复发送的图片仍在各自位置显示。会话改名只改变 Markdown 文件名。
+
+备份时复制整个 `会话日志` 目录。单独发送 Markdown 不会携带图片。分享单篇时请保留该文件和对应的 `images/<会话 ID>/` 相对位置，避免带上其他会话的私密内容。截图可能包含敏感信息，提交前也请检查图片目录。
+
+当前按本地 JSONL 中相邻、同轮的用户消息及图片数量关联，从内嵌数据提取 PNG、JPEG、GIF、WebP。不读取提示词中的任意文件路径，不下载网络图片。无法匹配或保存时保留文字并显示缺图提示。普通附件、AI 生成图片及正文中的外部链接尚不归档。
+
+## 安装与升级
+
+需要 Python 3.10 或更高版本，以及支持插件、Stop 和 Interrupt Hook 的 Codex CLI 与本地客户端。实测环境为 Windows 和 Python 3.12。其他平台尚未验证。
 
 **让 AI 协助安装**。将下方文字发给拥有本机终端访问权限的助手。
 
-> 请帮我安装 https://github.com/Clouds-Na/codex-chat-logger 的最新正式版。先检查 Python、Codex CLI 和现有插件市场。下载 Release 中的插件 ZIP 到独立的长期目录并解压，按 README 注册本地市场、安装并核实版本。若已有同名市场，先核对路径，避免覆盖已有配置。最后告诉我如何审查和信任 Stop Hook。
+> 请帮我安装 https://github.com/Clouds-Na/codex-chat-logger 的最新正式版。先检查 Python、Codex CLI 和现有插件市场。下载 Release 中的插件 ZIP 到独立的长期目录并解压，按 README 注册本地市场、安装并核实版本。若已有同名市场，先核对路径，避免覆盖已有配置。最后告诉我如何审查 Stop 和 Interrupt 两项 Hook，留给我本人确认。
 
 **手动安装**。下载上方安装包并解压到长期保留的位置，进入包含本 README 的目录。无需另行下载 Source code。
 
@@ -26,13 +50,16 @@
 
 ```powershell
 python --version
+codex plugin marketplace list --json
 codex plugin marketplace add . --json
 codex plugin add chat-logger@local-chat-logs --json
 ```
 
-等待每一步成功再执行下一步。安装助手应先核对插件名、市场名及安装来源。若同名市场指向别处，暂停并提示。无需 pip，无需手动修改全局 hooks.json。
+逐行检查结果。如果 `local-chat-logs` 已指向当前目录，跳过 `marketplace add`。若指向别处，先核对安装来源。安装成功后确认输出的版本为 `1.0.0`。无需 pip 或手动修改全局 hooks.json。
 
-在 Codex 的 Settings → Hooks 中审查会话日志的 Stop 命令和脚本，由使用者决定是否信任。更新脚本后可能需要再次审查。若当前聊天没有加载插件，重启 Codex 后再打开原会话。
+**从旧版本升级**。先备份会话日志。若使用独立的 ZIP 安装目录，核对市场路径后，在原市场根目录更新包内的 `.agents/` 和 `plugins/chat-logger/` 文件，避免多套一层目录。若使用 Git 仓库，更新至对应版本。重新运行上面的 `codex plugin add` 命令。旧日志保留原排版，旧版已跳过的图片和轮次不会自动补写。
+
+**启用记录**。在 Codex 的 Settings → Hooks 中审查会话日志的 Stop 和 Interrupt 命令及脚本，由使用者决定是否信任。更新脚本后可能需要再次审查。若当前聊天没有加载插件，重启 Codex 后再打开原会话。
 
 ## 验收
 
@@ -40,6 +67,8 @@ codex plugin add chat-logger@local-chat-logs --json
 2. 再问一次相同的问题，确认新一轮保留，旧轮次未重复。若是安装前已有历史的会话，首次应补全可识别的完整轮次。
 3. 在桌面端改名并完成下一轮。原文件应改名并续写。同名文件使用数字后缀，不覆盖已有文件。
 4. 重启后继续提问，检查轮次递增。若要停止记录，在插件管理中停用会话日志。停用不会删除已生成的 Markdown。
+5. 执行中点击停止，检查中止状态。空输入点击继续，等任务完成后检查同一轮内的恢复状态和最终回答。再次中止后直接发送新问题，确认新问题单独起轮。
+6. 发送两张不同截图，再次发送其中一张。检查三次引用、两份文件。把整个日志目录复制到新位置，确认能在 Markdown 阅读器中看到图片。
 
 ## 工作方式与限制
 
@@ -48,16 +77,22 @@ codex plugin add chat-logger@local-chat-logs --json
 - 从 item_completed 的 UserMessage 读取用户文字。优先取完成事件的 last_agent_message，缺失时使用最后一条 final_answer。过滤进度和工具记录。保留原文中的代码块、标题和引用。
 - 每个项目加写锁，进度存放于 PLUGIN_DATA/sync。记录源偏移、输出长度、末尾校验值和近期轮次 ID。程序在追加后退出时，下一次对比已写入的完整段落，只补缺少部分。检测到部分写入或尾部冲突时暂停，不自动截断。末尾校验无法发现所有早期手动编辑。
 - 状态丢失后，通过首行标识和原始历史核对输出。请保留原始 JSONL 和文件首行。源日志截断、文件改动或相同标识副本冲突时请备份后检查。手动移动文件不会自动修复已有状态。
-- 仅针对当前本地 JSONL 格式。用户中途追加消息的轮次及明确中止的轮次跳过。附件不复制，分支历史、旧版日志、远程会话未专门处理。日志格式变化可能影响读取。
+- 同轮补充按消息出现顺序保留。文字相同但消息 ID 不同的输入分别记录。排队后获得新轮次 ID 的消息另起一轮。以代码块、列表、标题等开头的正文另起行，避免破坏 Markdown。
+- 异步 Interrupt 尝试同步主动中止。若标题或事件未及时写入，或首次扫描耗时过长，下次触发再补录。只有同一会话紧接中止的显式恢复任务才追加到原轮次。恢复或再次中止的状态在该次执行结束后写入。输入新问题会另起一轮。没有可关联的中止记录时不拼接到其他问题。
+- 仅针对当前本地 JSONL 格式。中止时保留用户消息及状态，不保存生成到一半的回答。附件不复制，分支历史、远程会话未专门处理。日志格式变化可能影响读取。如同步状态丢失且旧版曾漏记，正文核对可能失败，此时保留原文件并暂停同步。
 - 项目以事件 cwd 为准，未推断 Git 根目录。没有常驻服务，没有额外模型调用。
 
 ## 源码目录与开发
+
+开发调试时，可在目标项目的同步状态目录 `PLUGIN_DATA/sync/<项目路径摘要>/` 内创建 `.dev.json`，内容为 `{"DEV_AUTO_REBUILD": true}`。此开关只对该目录对应的项目生效，每次触发时读取。默认关闭，设为 `false` 或移除配置即可关闭。
+
+开启后，删除已绑定的 Markdown，再完成一轮对话，插件会从当前会话的源日志重建可识别的轮次。请先备份手写内容。移出日志目录与删除无法区分，可能重新生成明文历史。同目录内仍有同一会话标识的 Markdown 时暂停，避免重复生成。无需删除进度文件或源日志。
 
 | 路径 | 用途 |
 | --- | --- |
 | `.agents/plugins/marketplace.json` | 本地插件市场入口，插件路径相对项目根目录解析 |
 | `plugins/chat-logger/plugin.json` | 插件清单与版本号 |
-| `plugins/chat-logger/hooks/hooks.json` | 异步 Stop 事件配置 |
+| `plugins/chat-logger/hooks/hooks.json` | 异步 Stop 和 Interrupt 事件配置 |
 | `plugins/chat-logger/scripts/logger.py` | 对话提取、增量同步与文件管理 |
 | `tests/` | 自动化测试 |
 
