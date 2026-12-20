@@ -1,0 +1,20 @@
+#rebuild:enabled,#rebuildDialog button:enabled,.create-log{cursor:pointer}
+#rebuildDialog,.create-log{--action:#b9c7ff;--on-action:#172349}
+.day #rebuildDialog,.day .create-log{--action:#3269cd;--on-action:white}
+#rebuildDialog{box-sizing:border-box;width:min(390px,calc(100% - 28px));max-width:none;border-radius:21px;padding:22px;background:#1b213b;color:var(--text);border:1px solid var(--line);box-shadow:0 14px 65px #070c2933}
+.day #rebuildDialog{background:white}
+#rebuildDialog::backdrop{background:#0c14245c;backdrop-filter:blur(5px)}
+.build-top,.build-actions{display:flex;align-items:center;gap:12px}
+.build-top .ico{width:22px;height:22px;color:var(--action)}
+#rebuildDetail{white-space:pre-line;overflow-wrap:anywhere;font:14px/1.75 system-ui;color:var(--sub);margin:16px 0 22px}
+.build-actions{justify-content:flex-end}
+.build-actions button,.create-log{border-radius:11px;padding:8px 15px;font-size:14px}
+#confirmBuild,.create-log{color:var(--on-action);background:var(--action);font-weight:600}
+.create-log{display:block;margin:0 auto}
+#cancelBuild{border:1px solid var(--line)}
+#rebuildDialog button:enabled:hover,.create-log:hover{filter:brightness(1.08)}
+@media(prefers-reduced-motion:no-preference){
+ #rebuildDialog[open]{animation:appear .18s ease-out}
+ #rebuildDialog[aria-busy] .ico{animation:rebuild-spin 1.4s linear infinite}
+}
+@keyframes rebuild-spin{to{transform:rotate(-360deg)}}

@@ -4,21 +4,34 @@
 
 [下载 v1.0.0 安装包](https://github.com/Clouds-Na/codex-chat-logger/releases/download/v1.0.0/codex-chat-logger-v1.0.0.zip) · [发布说明](https://github.com/Clouds-Na/codex-chat-logger/releases/tag/v1.0.0) · [安装与升级](#安装与升级) · [MIT 许可证](LICENSE)
 
-## v1.1.0-beta.3 · 拾页测试版
+## v1.1.0-beta.5 · 拾页测试版
 
-[下载测试版 ZIP](https://github.com/Clouds-Na/codex-chat-logger/releases/download/v1.1.0-beta.3/codex-chat-logger-v1.1.0-beta.3.zip) · [测试版说明](https://github.com/Clouds-Na/codex-chat-logger/releases/tag/v1.1.0-beta.3)
+[下载测试版 ZIP](https://github.com/Clouds-Na/codex-chat-logger/releases/download/v1.1.0-beta.5/codex-chat-logger-v1.1.0-beta.5.zip) · [测试版说明](https://github.com/Clouds-Na/codex-chat-logger/releases/tag/v1.1.0-beta.5)
 
-本分支提供测试版。需要稳定版时，请使用页首 v1.0.0 安装包。测试版沿用稳定版的自动记录功能，并通过本地 Python MCP 服务提供只读面板。
+本分支提供测试版。需要稳定版时，请使用页首 v1.0.0 安装包。测试版沿用稳定版的自动记录功能，并通过本地 Python MCP 服务提供阅读、搜索与手动重建功能。
 
-1. 下载测试版 ZIP，按下方手动安装步骤操作，核对插件版本为 `1.1.0-beta.3`。若用 AI 协助安装，请明确要求安装这个版本。
-2. 在支持会话侧栏应用的 Codex 桌面端打开本地项目，完成一轮对话后，在右侧「+」菜单中打开「拾页 · 会话日志」。
+1. 下载测试版 ZIP，按下方手动安装步骤操作，核对插件版本为 `1.1.0-beta.5`。若用 AI 协助安装，请明确要求安装这个版本。
+2. 在支持会话侧栏应用的 Codex 桌面端打开本地项目中的会话，在右侧「+」菜单中打开「拾页 · 会话日志」。
 3. 查看当前日志的标题、轮数、截图引用数和文件更新时间。默认按时间正序每页 10 条，可切换 5、10 或 20 条。点击轮次展开 Markdown，阅读表格、公式和带语法高亮的代码块。点击右上角刷新读取新增记录。
 4. 展开含图的轮次，滚动到截图位置即可加载。点击截图在侧栏内放大，滚轮缩放、拖动查看、双击复位。用左右方向键切换同轮图片，按 Esc 退出。
-5. 用右上角开关切换晴空与星河主题。搜索、重置、设置和导出暂未开放。
+5. 用右上角开关切换晴空与星河主题。设置和导出暂未开放。
+
+### 搜索当前会话
+
+点击「搜索」或分页栏旁的放大镜。输入关键词后可选择「全部」「用户」「AI」，也可单独或组合使用「只看含图」。英文不区分大小写，结果按轮次合并，显示匹配次数和片段。点击「查看上下文」定位原轮次，再点「返回结果」继续查找。取消搜索会恢复阅读位置。
+
+搜索仅覆盖当前会话已保存的 Markdown 正文，不识别图片内的文字。隐藏链接和公式源码可能命中，但展开后不一定显示高亮。
+
+### 手动生成与重建
+
+- 没有 Markdown 时，点击「立即生成日志」并确认。已有本地历史就能生成日志，无需发送新消息。
+- 已有日志时，点击「重建」并确认。插件从当前会话的本地 JSONL 重新生成可识别的已结束轮次与截图，更新同步进度，随后继续由 Hook 自动追加。不会删除 Codex 对话。
+- **手写批注不会合并到新文件中**。替换前的原 Markdown 备份在 `会话日志/.backups/*.md.bak`，可复制到其他目录并改为 `.md` 阅读。备份同样含有明文对话，分享项目时请检查整个目录。
+- 如果源记录缺失或不完整，请保留原文件并检查提示。重建无法恢复源记录里不存在的内容。额度耗尽时能否打开面板并调用本地工具取决于桌面端，尚未单独验证。
 
 面板只预览当前会话已归档的本地截图，单张上限 16 MiB。大图分段读取，超过上限仍保留本地文件。代码块超过 32,000 字符时以纯文本展示，单条正文超过 250,000 字符时跳过富文本渲染。公式使用 KaTeX 输出 MathML。复制和外部链接受宿主权限限制。
 
-面板需要宿主提供当前会话标识，并依赖本机的会话源文件和已生成的 Markdown。面板读取日志无需更改原文件。升级前请备份日志。如需回退，使用页首稳定版解压至干净目录，重新注册对应市场并安装，避免混用两个版本的文件。
+面板需要宿主提供当前会话标识，并依赖本机的会话源文件。面板读取日志无需更改原文件。升级前请备份日志。如需回退，使用页首稳定版解压至干净目录，重新注册对应市场并安装，避免混用两个版本的文件。
 
 ## 一轮对话的记录示例
 
@@ -71,7 +84,7 @@ codex plugin marketplace add . --json
 codex plugin add chat-logger@local-chat-logs --json
 ```
 
-逐行检查结果。如果 `local-chat-logs` 已指向当前目录，跳过 `marketplace add`。若指向别处，先核对安装来源。安装后核对所选版本号（稳定版 `1.0.0` 或测试版 `1.1.0-beta.3`）。无需 pip 或手动修改全局 hooks.json。
+逐行检查结果。如果 `local-chat-logs` 已指向当前目录，跳过 `marketplace add`。若指向别处，先核对安装来源。安装后核对所选版本号（稳定版 `1.0.0` 或测试版 `1.1.0-beta.5`）。无需 pip 或手动修改全局 hooks.json。
 
 **从旧版本升级**。先备份会话日志。若使用独立的 ZIP 安装目录，核对市场路径后，在原市场根目录更新包内的 `.agents/` 和 `plugins/chat-logger/` 文件，避免多套一层目录。若使用 Git 仓库，更新至对应版本。重新运行上面的 `codex plugin add` 命令。旧日志保留原排版，旧版已跳过的图片和轮次不会自动补写。
 
@@ -111,6 +124,7 @@ codex plugin add chat-logger@local-chat-logs --json
 | `plugins/chat-logger/hooks/hooks.json` | 异步 Stop 和 Interrupt 事件配置 |
 | `plugins/chat-logger/scripts/logger.py` | 对话提取、增量同步与文件管理 |
 | `plugins/chat-logger/panel/` 和 `mcp.json` | 拾页界面及本地读取服务 |
+| `plugins/chat-logger/scripts/rebuild.py` | 手动生成、备份与重建 |
 | `tests/` | 自动化测试 |
 
 测试仅随源码提供。在源码根目录运行 `python -B -m unittest discover -s tests -v`。测试使用临时目录和合成记录，不会安装或信任插件。

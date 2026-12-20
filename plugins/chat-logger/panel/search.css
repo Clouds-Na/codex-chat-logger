@@ -1,0 +1,45 @@
+#find,#finder button,.match-actions button,#returnHits,.jump-search{cursor:pointer}
+#find[aria-expanded=true] i{background:#344c80;color:#fff;border-color:#829aed}
+.day #find[aria-expanded=true] i{background:#4176d8;border-color:#4176d8}
+#finder,.match-actions,#returnHits,.jump-search{--accent:#b5caff;--tint:#829fff21}
+.day :is(#finder,.match-actions,#returnHits,.jump-search){--accent:#2c5fbe;--tint:#e4efff}
+#finder{margin:15px var(--pad) 0;padding:13px 14px 10px;background:#1b213a;border:1px solid var(--line);border-radius:17px}
+.day #finder{background:#fff;border-color:#d3e3f4;box-shadow:0 5px 18px #4377ae0a}
+#finder:focus-within{border-color:#85a8eb}
+#finder button,#returnHits,.match-actions button{font-size:13px}
+.query-box,.filters,#roles,#photos,.match-actions{display:flex;align-items:center}
+.query-box{gap:9px;color:var(--accent)}
+.query-box .ico{width:17px;height:17px}
+#query{flex:1;min-width:0;background:none;border:0;outline:none;color:var(--text);font:inherit;line-height:30px}
+#query::placeholder{color:var(--sub)}
+#finder #clearQuery{font:18px/20px system-ui;color:var(--sub);width:20px;border-radius:50%;background:var(--tint)}
+#leave{padding-left:10px;border-left:1px solid var(--line)}
+.filters{justify-content:space-between;gap:6px;flex-wrap:wrap;margin:9px 0}
+#roles{gap:2px}
+.filters button{color:var(--sub);border-radius:9px;padding:5px 12px;line-height:1.45}
+.filters button[aria-pressed=true]{background:var(--tint);color:var(--accent);font-weight:600}
+.filters button:hover{color:var(--accent)}
+#photos{gap:5px;padding-inline:8px}
+#photos .ico{width:15px;height:15px}
+#stats,.match-actions{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+#stats{padding:8px 2px 0;border-top:1px solid var(--line)}
+#returnHits,.match-actions button,.jump-search{color:var(--accent)}
+.match-actions{margin-top:12px;border-top:1px solid var(--line);padding-top:9px}
+.match-actions button{margin-left:auto}
+.match-actions button:hover,#returnHits:hover{text-decoration:underline}
+#quickFind{cursor:pointer;color:var(--sub);line-height:0;padding:3px}
+#quickFind .ico{width:15px;height:15px}
+#quickFind:hover{color:var(--text)}
+@media(max-width:345px){.pagination{column-gap:3px}#quickFind{padding:1px}}
+article.located{outline:2px solid #799df799}
+article mark{background:#735223;color:#fff1b0;border-radius:3px}
+.day article mark{color:#633909;background:#ffe397}
+#records[inert]{opacity:.55}
+@media(max-width:380px){
+ #finder{padding:10px}.filters button{padding-inline:8px}
+ #finder button,#returnHits{font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #finder:not([hidden]){animation:reveal-find .18s ease-out}
+}
+@keyframes reveal-find{from{opacity:0;transform:translateY(-5px)}}

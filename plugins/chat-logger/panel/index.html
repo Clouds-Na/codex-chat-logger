@@ -110,8 +110,8 @@
 <path d="M-6 0-20-2-23 0l3 2Z" fill="#ff917e"/>
 </g></g></svg></div>
 <div class="tools" aria-label="工具栏">
-<button disabled aria-disabled="true" style="--c:#a8c9ff"><i><svg class="ico"><use href="#search"/></svg></i>搜索</button>
-<button disabled aria-disabled="true" style="--c:#ffb9a7"><i><svg class="ico"><use href="#reset"/></svg></i>重置</button>
+<button id="find" disabled aria-expanded="false" aria-controls="finder" style="--c:#a8c9ff"><i><svg class="ico"><use href="#search"/></svg></i>搜索</button>
+<button id="rebuild" disabled style="--c:#ffb9a7"><i><svg class="ico"><use href="#reset"/></svg></i>重建</button>
 <button disabled aria-disabled="true" style="--c:#c9afff"><i><svg class="ico"><use href="#settings"/></svg></i>设置</button>
 <button disabled aria-disabled="true" style="--c:#8aebda"><i><svg class="ico"><use href="#export"/></svg></i>导出</button>
 </div>
@@ -129,7 +129,24 @@
 <h1 id="title">正在读取当前会话…</h1>
 <div class="meta" hidden><span><svg class="ico"><use href="#msg"/></svg><output id="count"></output></span><span><svg class="ico"><use href="#pic"/></svg><output id="images"></output></span><span><svg class="ico"><use href="#clock"/></svg><output id="updated"></output></span></div>
 </section>
-<div class="pagination"><h2>对话记录</h2><div class="pager">
+<section id="finder" role="search" aria-label="当前会话" hidden>
+ <div class="query-box">
+  <svg class="ico"><use href="#search"/></svg>
+  <input id="query" type="text" maxlength="120" autocomplete="off" spellcheck="false" placeholder="搜索当前会话…" aria-label="搜索当前会话">
+  <button id="clearQuery" aria-label="清空关键词" hidden>×</button>
+  <button id="leave">取消</button>
+ </div>
+ <div class="filters">
+  <div id="roles" role="group" aria-label="搜索发言人">
+   <button data-role="all" aria-pressed="true">全部</button>
+   <button data-role="user" aria-pressed="false">用户</button>
+   <button data-role="ai" aria-pressed="false">AI</button>
+  </div>
+  <button id="photos" aria-pressed="false"><svg class="ico"><use href="#pic"/></svg>只看含图</button>
+ </div>
+ <div id="stats" role="status"></div>
+</section>
+<div class="pagination"><h2 id="listTitle">对话记录</h2><button id="quickFind" aria-label="打开搜索框" title="搜索当前会话" disabled><svg class="ico"><use href="#search"/></svg></button><button id="returnHits" hidden>‹ 返回结果</button><div class="pager">
 <select id="size" disabled aria-label="每页展示条数"><option value="5">5 条/页</option><option value="10" selected>10 条/页</option><option value="20">20 条/页</option></select>
 <button id="prev" disabled aria-label="上一页"><svg class="ico" style="transform:rotate(180deg)"><use href="#arrow"/></svg></button>
 <span aria-live="polite"><b id="page">–</b> / <span id="pages">–</span></span>
@@ -143,6 +160,11 @@
 </details>
 <div class="preview"></div></article>
 </template>
+<dialog id="rebuildDialog" aria-labelledby="rebuildTitle" aria-describedby="rebuildDetail">
+ <div class="build-top"><svg class="ico"><use href="#reset"/></svg><h2 id="rebuildTitle"></h2></div>
+ <p id="rebuildDetail" role="status"></p>
+ <div class="build-actions"><button id="cancelBuild" autofocus>取消</button><button id="confirmBuild"></button></div>
+</dialog>
 <dialog id="viewer" aria-label="本轮图片预览">
  <div class="viewer-head">
   <span id="position" aria-live="polite"></span>

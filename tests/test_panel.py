@@ -149,3 +149,163 @@ class PanelTests(unittest.TestCase):
         self.path.write_text(self.path.read_text('utf8').replace("images/"+self.sid, "images/other"),'utf8')
         self.assertEqual(panel.browse(self.meta, {}, self.home)["images"],0)
         self.assertIn("error",panel.browse(self.meta,dict(number=1,index=1),self.home))
+
+    def test_search_roles_counts_and_excerpt(self):
+        with self.path.open('a',encoding='utf8') as f:
+            f.write("\n## 第 3 轮\n\n**用户：** MCP 和 mcp\n\n**用户（补充）：** McP\n\n**AI：** "
+                    + "甲"*1000 + "MCP [a+b]\n")
+        def read(**kwargs):
+            return panel.browse(self.meta, dict(query=" mCp ", **kwargs),self.home)
+        r = read()
+        self.assertEqual((r['total'],r['hits'],r['occurrences']), (3,1,4))
+        self.assertEqual(r['rows'][0]['matches'],4)
+        self.assertIn("MCP",r['rows'][0]['answer'])
+        self.assertEqual(read(role='user')['occurrences'],3)
+        self.assertEqual(read(role='user')['rows'][0]['answer'],'')
+        self.assertEqual(read(role='ai')['rows'][0]['question'],'')
+        self.assertEqual(read(imagesOnly=True)['hits'],0)
+        self.assertEqual(panel.browse(self.meta,dict(query='[a+b]'),self.home)['hits'],1)
+        for args in [dict(query='a'*121),dict(query=1),dict(role='other'),dict(imagesOnly=1)]:
+            with self.assertRaises(ValueError):
+                panel.browse(self.meta,args,self.home)
+
+    def test_search_filtered_pages(self):
+        with self.path.open('a',encoding='utf8') as f:
+            for i in range(3,24):
+                f.write(f"\n## 第 {i} 轮\n\n**用户：** 例子\n\n**AI：** " +
+                        ('奇数' if i%2 else '偶数')+'\n')
+        r=panel.browse(self.meta,dict(query='奇数',role='ai',pageSize=5,page=1,oldest=True),self.home)
+        self.assertEqual(r['hits'],11)
+        self.assertEqual([row['n'] for row in r['rows']],[13,15,17,19,21])
+        self.image_fixture()
+        self.assertEqual(panel.browse(self.meta,dict(query='第二张',imagesOnly=True),self.home)['hits'],1)
+        self.assertEqual(panel.browse(self.meta,dict(query='奇数'),self.home)['hits'],0)
+
+
+class RebuildTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        self.home = Path(self.enter_temp())
+        self.project = self.home / "work"
+        self.project.mkdir()
+        self.folder = self.project / "会话日志"
+        self.md = self.folder / "演示.md"
+        self.sid = "11111111-1111-1111-1111-111111111111"
+        self.data = self.home / "plugin"
+        self.src = self.home / "sessions/2026/01/01" / f"rollout-{self.sid}.jsonl"
+        self.src.parent.mkdir(parents=True)
+        self.src.write_text(json.dumps(dict(type="session_meta",payload=dict(
+            id=self.sid,cwd=str(self.project))))+"\n",encoding="utf8")
+        (self.home / "session_index.jsonl").write_text(json.dumps(dict(
+            id=self.sid, thread_name="演示"))+"\n",encoding="utf8")
+        for patcher in (patch.object(panel, "HOME", self.home),
+                        patch.dict(panel.os.environ, PLUGIN_DATA=str(self.data))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def enter_temp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return tmp.name
+
+    def append(self, *events):
+        with self.src.open("ab") as f:
+            for event in events:
+                f.write(json.dumps(dict(type="event_msg", payload=event)).encode()+b"\n")
+
+    def turn(self, tid, finish=True):
+        self.append(dict(type="task_started",turn_id=tid),dict(type="item_completed",turn_id=tid,
+                    item=dict(type="UserMessage",content=[dict(type="text",text="Q"+tid)])))
+        if finish:
+            self.finish(tid)
+
+    def finish(self, tid):
+        self.append(dict(type="task_complete", turn_id=tid, last_agent_message="A"+tid))
+
+    def build(self, **args):
+        if not args:
+            args["revision"]=panel.browse({"threadId":self.sid},{},self.home)["revision"]
+        return panel.route("tools/call",dict(name="rebuild_shiye_log",arguments=args,
+                           _meta={"threadId":self.sid}))["structuredContent"]
+
+    def hook(self, tid):
+        panel.rebuild.log.sync(dict(hook_event_name="Stop",session_id=self.sid,turn_id=tid,
+                              transcript_path=str(self.src),cwd=str(self.project)),self.data,self.home,0)
+
+    def test_create_backup_and_increment(self):
+        self.turn("1")
+        self.turn("2",False)
+        first=self.build()
+        self.assertEqual(first["count"],1)
+        self.assertIsNone(first["backup"])
+        original=self.md.read_bytes()
+        self.md.write_bytes(original+b"annotation")
+        second=self.build()
+        self.assertEqual((self.folder/second["backup"]).read_bytes(),original+b"annotation")
+        self.assertEqual(self.md.read_bytes(),original)
+        self.finish("2")
+        self.hook("2")
+        self.hook("2")
+        self.assertEqual(self.md.read_bytes(),original+panel.rebuild.log.render(2,["Q2"],"A2"))
+        self.md.unlink()
+        self.assertEqual(self.build()["count"],2)
+        self.assertEqual(len(list(self.folder.glob("*.md"))),1)
+
+    def test_reject_stale_or_unscoped(self):
+        self.turn("1")
+        token=panel.rebuild.revision(self.sid,None)
+        self.assertEqual(self.build()["count"],1)
+        self.assertIn("error",self.build(revision=token))
+        with self.assertRaises(ValueError):
+            self.build(revision=token,path="arbitrary")
+        with self.assertRaises(ValueError):
+            panel.route("tools/call",dict(name="rebuild_shiye_log",arguments=dict(revision=token)))
+        self.assertFalse((self.folder/".backups").exists())
+
+    def test_recover_state_write(self):
+        from unittest.mock import patch
+        self.turn("1")
+        self.build()
+        self.turn("2")
+        log=panel.rebuild.log
+        save=log.save
+        def fail_checkpoint(path, state):
+            if path.name==self.sid+".json":
+                raise OSError()
+            save(path,state)
+        with patch.object(log,"save",side_effect=fail_checkpoint):
+            self.assertIn("待恢复", self.build()["error"])
+        self.assertTrue(list(self.data.rglob("*.txn")))
+        self.turn("3")
+        self.hook("3")
+        self.assertFalse(list(self.data.rglob("*.txn")))
+        self.assertEqual(self.md.read_bytes().count(b"## "),3)
+        self.assertEqual(json.loads(next(self.data.rglob(self.sid+".json")).read_bytes())["count"],3)
+
+    def test_empty_truncated_and_duplicate(self):
+        self.assertIn("error",self.build())
+        self.assertFalse(self.md.exists())
+        self.turn("1")
+        self.build()
+        old=self.md.read_bytes()
+        copy=self.folder/"copy.md"
+        copy.write_bytes(old)
+        self.assertIn("error",self.build())
+        copy.unlink()
+        self.src.write_bytes(self.src.read_bytes().splitlines(keepends=True)[0])
+        self.assertIn("error",self.build())
+        self.assertEqual(self.md.read_bytes(),old)
+
+    def test_same_title_other_session(self):
+        self.folder.mkdir()
+        self.md.write_bytes(b"private notes")
+        self.turn("1")
+        self.assertEqual(self.build()["filename"],"演示 (2).md")
+        self.assertEqual(self.md.read_bytes(),b"private notes")
+        self.assertEqual(self.build()["filename"],"演示 (2).md")
+
+    def test_quoted_round_heading(self):
+        self.turn("1",False)
+        self.append(dict(type="task_complete",turn_id="1",last_agent_message="引用\n## 第 1 轮\n\n**用户：** 示例"))
+        self.assertEqual(self.build()["count"],1)
+        self.assertEqual(self.build()["count"],1)

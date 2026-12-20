@@ -33,19 +33,32 @@ const answer=[
    c.getContext('2d').fillRect(0,0,1200,900);
    return c.toDataURL().split(',')[1];
   });
-  let missing=true;
+  let missing=true,empty=false;
   const shots=()=>calls.filter(m=>m.params?.name==='read_shiye_image').length;
-  await page.exposeFunction('host',m=>{
+  await page.exposeFunction('host',async m=>{
    calls.push(m);
    if(m.method!=='tools/call')return {};
-   const {number,page=0,pageSize}=m.params.arguments;
+   if(m.params.name==='rebuild_shiye_log'){
+    const create=empty;
+    empty=false;
+    return {structuredContent:{filename:'测试.md',count:21,images:2,elapsed:80,backup:create?null:'.backups/test.md.bak'}};
+   }
+   if(empty)return {structuredContent:{error:'empty',revision:'b'.repeat(64)}};
+   const {number,page=0,pageSize,query,role,imagesOnly}=m.params.arguments;
+   if(query!==undefined){
+    if(query==='slow')await new Promise(resolve=>setTimeout(resolve,800));
+    const hits=query==='none'?0:1;
+    return {structuredContent:{title:'测试',total:21,images:0,updated:'今日',page:0,pageSize,
+     hits,occurrences:hits,rows:hits?[{n:1,matches:1,question:role==='ai'?'':query,
+       answer:role==='user'?'':query,images:imagesOnly?1:0}]:[]}};
+   }
    if(m.params.name==='read_shiye_image'){
     if(m.params.arguments.index===2&&missing)return {structuredContent:{error:'missing'}};
     return {structuredContent:{mime:'image/png',parts:1,digest:'test',chunk:png}};
    }
    if(number===11)return {structuredContent:{turn:{n:number,question,answer,images:2,
     sections:[question,'用户（补充）：第二张','']}}};
-   const data=number?{turn:{question,answer}}:{title:'测试',total:21,images:0,updated:'今日',page,pageSize,
+   const data=number?{turn:{question,answer}}:{title:'测试',revision:'a'.repeat(64),total:21,images:0,updated:'今日',page,pageSize,
     rows:[{question,answer:answer.slice(0,180),n:page*pageSize+1,images:page?2:0}]};
    return {structuredContent:data};
   });
@@ -123,6 +136,63 @@ const answer=[
   await loc('summary').click();
   await loc('.shot.ready').first().waitFor();
   assert(shots()>3);
+  // Search uses the same card and remembers the ordinary reading page.
+  await loc('#find').click();
+  const done=()=>loc('#refresh:enabled').waitFor();
+  await done();
+  const input=loc('#query');
+  const searches=()=>calls.filter(m=>m.params?.arguments?.query!==undefined);
+  const start=searches().length;
+  await input.dispatchEvent('compositionstart');
+  await input.fill('pin');
+  await page.waitForTimeout(310);
+  assert.equal(searches().length,start);
+  await input.dispatchEvent('compositionend');
+  await input.fill('slow');
+  await page.waitForTimeout(350);
+  assert.equal(searches().at(-1).params.arguments.query,'slow');
+  await input.fill('阅读');
+  await done();
+  await page.waitForTimeout(600);
+  assert.equal(await loc('mark').first().innerText(),'阅读');
+  await loc('#photos').click();await done();
+  await loc('[data-role="user"]').click();await done();
+  assert.equal(searches().at(-1).params.arguments.imagesOnly,true);
+  await count('.preview mark',1);
+  await loc('summary').click();
+  await loc('.md strong mark').waitFor();
+  await loc('.match-actions button').click();
+  await loc('.located details[open]').waitFor();
+  await loc('#returnHits').click();await done();
+  assert.equal(await input.inputValue(),'阅读');
+  await loc('.md strong mark').waitFor();
+  await input.fill('none');await done();
+  await loc('.notice').waitFor();
+  assert(await loc('#next').isDisabled());
+  await loc('#clearQuery').click();await done();
+  assert.equal(await input.inputValue(),'');
+  await loc('#leave').click();await done();
+  assert.equal(await loc('#page').innerText(),'2');
+  await loc('details[open]').waitFor();
+  const writes=()=>calls.filter(m=>m.params?.name==='rebuild_shiye_log');
+  await loc('#rebuild').click();
+  await loc('#cancelBuild').click();
+  assert.equal(writes().length,0);
+  await loc('#rebuild').click();
+  await loc('#confirmBuild').click();
+  await loc('#cancelBuild:enabled').waitFor();
+  assert.match(await loc('#rebuildDetail').innerText(),/test.md.bak/);
+  await loc('#cancelBuild').click();await done();
+  assert.deepEqual(writes()[0].params.arguments,{revision:'a'.repeat(64)});
+  empty=true;
+  await loc('#refresh').click();
+  await loc('.create-log').click();
+  assert.equal(await loc('#confirmBuild').innerText(),'确认生成');
+  await loc('#confirmBuild').click();
+  await loc('#cancelBuild:enabled').waitFor();
+  await loc('#cancelBuild').click();
+  await loc('article').waitFor();
+  assert.deepEqual(writes()[1].params.arguments,{revision:'b'.repeat(64)});
   assert.deepEqual(network,[]);
   assert.deepEqual(errors,[]);
   console.log('Panel browser checks passed');

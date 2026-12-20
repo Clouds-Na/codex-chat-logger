@@ -1,12 +1,12 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "chat-logger",
-  "version": "1.1.0-beta.3",
+  "version": "1.1.0-beta.5",
   "description": "在项目中自动保存 Markdown 会话日志，记录用户提问、补充消息、截图、中断与恢复状态和 AI 最终回复。首次同步补全当前会话历史。",
   "extensions": {"com.openai": {
     "interface": {
       "displayName": "会话日志",
-      "shortDescription": "自动保存 Markdown，在拾页中阅读图文会话",
+      "shortDescription": "自动保存 Markdown，在拾页中阅读、搜索和重建会话日志",
       "brandColor": "#6952A4",
       "logo": "./panel/icon.svg",
       "composerIcon": "./panel/icon.svg",

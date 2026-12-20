@@ -94,6 +94,10 @@ def store_image(folder, sid, url):
     if not re.fullmatch(r"data:image/(?:png|jpeg|jpg|webp|gif);base64", prefix, re.I):
         raise ValueError("unsupported data URI")
     data = base64.b64decode(encoded, validate=True)
+    return store_image_bytes(folder, sid, data)
+
+
+def store_image_bytes(folder, sid, data):
     name = digest(data) + "." + image_extension(data)
     directory = folder / "images" / sid
     for parent in (folder, directory.parent, directory):
@@ -369,8 +373,32 @@ def load_state(path):
     return state
 
 
+def recover_rebuild(folder, state_path, sid):
+    """Finish an interrupted two-file commit under the same lock as the hooks."""
+    journal = state_path.with_suffix(".txn")
+    if not journal.exists():
+        return
+    tx = json.loads(journal.read_bytes())
+    state = tx["state"]
+    name = state["filename"]
+    path = folder / name
+    if linked(folder) or path.name != name or path.parent != folder or not name.endswith(".md"):
+        raise Conflict("待恢复的日志路径无效")
+    current = None
+    if os.path.lexists(path):
+        if not owns(path, f"<!-- codex-session-id: {sid} -->\n".encode()):
+            raise Conflict("重建后日志归属发生变化，请检查备份")
+        current = digest(path.read_bytes())
+    if current == tx["after"]:
+        save(state_path, state)
+    elif current != tx["before"]:
+        raise Conflict("重建过程中日志发生变化，已暂停同步，请检查备份")
+    journal.unlink()
+
+
 def sync_once(source, folder, state_path, sid, tid, title, write_deadline=None):
     header = f"<!-- codex-session-id: {sid} -->\n".encode()
+    recover_rebuild(folder, state_path, sid)
     state = load_state(state_path)
     title = title or state.get("title")
     if not title or not source.is_file():
@@ -459,7 +487,8 @@ def sync_once(source, folder, state_path, sid, tid, title, write_deadline=None):
                           pending_interrupted_turn=pending,
                           size=new_size, output_tail=output_tail,
                           recent=(state.get("recent", []) + finished)[-64:]))
-    return found
+    # A manual snapshot has no target turn. A durable checkpoint means success.
+    return tid is None or found
 
 
 def sync(event, data, home, wait=15):

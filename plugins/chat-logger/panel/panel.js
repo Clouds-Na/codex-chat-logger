@@ -135,10 +135,10 @@ fly(start);
 const pending=new Map();
 let serial=0,page=0,size=10,ready=false;
 const send=body=>parent.postMessage({jsonrpc:'2.0',...body},'*');
-function request(method,params){
+function request(method,params,timeout=12000){
  const id=++serial;
  return new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>{pending.delete(id);reject()},12000);
+  const timer=setTimeout(()=>{pending.delete(id);reject()},timeout);
   pending.set(id,m=>{
    clearTimeout(timer);
    if(m.error||m.result?.isError)reject();else resolve(m.result);
@@ -162,17 +162,20 @@ async function read(args){
  const result=await request('tools/call',{name:'read_shiye',arguments:args});
  return result.structuredContent??JSON.parse(result.content[0].text);
 }
-function card(row){
+function card(row,filter){
+ const query=filter?.query||'';
  const node=$('card').content.firstElementChild.cloneNode(true);
+ node.dataset.turn=row.n;
  const details=node.querySelector('details');
  const [q,a]=details.querySelectorAll('.body');
  const preview=node.querySelector('.preview');
  for(const [i,text] of [row.question,row.answer].entries()){
   if(!text)continue;
   const line=details.querySelectorAll('.row')[i].cloneNode(true);
-  const label=reader.summary(i===0&&row.images?text.replaceAll('〔截图〕',''):text);
+  const label=query?searchUI.snippet(text,query):reader.summary(i===0&&row.images?text.replaceAll('〔截图〕',''):text);
   if(!label&&row.images)continue;
   line.querySelector('.body').textContent=label;
+  if(query)searchUI.highlight(line.querySelector('.body'),query);
   preview.append(line);
  }
  preview.onclick=()=>{details.open=true};
@@ -184,9 +187,10 @@ function card(row){
   badge.textContent=row.images+' 张图片';
   heading.after(badge);
  }
+ if(filter)searchUI.decorate(node,row);
  a.parentElement.hidden=true;
  let loaded=false,loading=false;
- details.ontoggle=async()=>{
+ node.loadTurn=async()=>{
   if(!details.open||loaded||loading)return;
   loading=true;
   q.textContent='正在读取全文…';
@@ -197,11 +201,16 @@ function card(row){
    gallery.render(q,data.turn);
    a.parentElement.hidden=!data.turn.answer;
    if(data.turn.answer)reader.render(a,data.turn.answer);
+   if(query){
+    if(filter.role!=='ai')searchUI.highlight(q,query);
+    if(filter.role!=='user')searchUI.highlight(a,query);
+   }
    loaded=true;
   }catch{
    q.textContent='全文读取失败，请收起后重试。';
   }finally{loading=false}
  };
+ details.ontoggle=node.loadTurn;
  return node;
 }
 function notice(text){
@@ -210,8 +219,11 @@ function notice(text){
  p.textContent=text;
  $('records').replaceChildren(p);
 }
-async function show(target,reposition=false){
- gallery.clear();
+let viewId=0;
+async function show(target,reposition=false,restore=null){
+ const id=++viewId;
+ rebuildUI.reset();
+ const filter=searchUI.filter();
  const bar=document.querySelector('.pagination');
  const pinned=reposition&&bar.getBoundingClientRect().top<=1;
  const meta=document.querySelector('.meta');
@@ -225,11 +237,16 @@ async function show(target,reposition=false){
    send({method:'ui/notifications/initialized',params:{}});
    ready=true;
   }
-  const data=await read({page:target,pageSize:Number($('size').value)});
+  $('find').disabled=$('quickFind').disabled=false;
+  const data=await read({page:target,pageSize:Number($('size').value),...filter});
+  if(id!==viewId)return;
+  rebuildUI.bind(data);
   if(data.error)throw Error(data.error);
   page=data.page;
   size=data.pageSize;
-  const pages=Math.ceil(data.total/size);
+  const pages=Math.ceil((data.hits??data.total)/size);
+  gallery.clear();
+  searchUI.report(data);
   $('title').textContent=data.title;
   $('count').textContent=data.total+' 轮对话';
   $('images').textContent=data.images+' 张图片';
@@ -240,21 +257,26 @@ async function show(target,reposition=false){
   $('prev').disabled=page===0;
   $('next').disabled=page+1>=pages;
   $('size').disabled=!pages;
-  $('records').replaceChildren(...data.rows.map(card));
-  if(!pages)notice('日志中还没有可展示的对话。');
+  $('records').replaceChildren(...data.rows.map(row=>card(row,filter)));
+  if(!pages)notice(filter?'没有找到匹配的对话，试试其他关键词或筛选条件。':'日志中还没有可展示的对话。');
   $('refresh').textContent='刷新';
-  if(pinned)window.scrollBy(0,document.querySelector('.session').getBoundingClientRect().bottom);
+  if(restore)await searchUI.restore(restore,id);
+  else if(pinned)window.scrollBy(0,$('records').getBoundingClientRect().top-bar.offsetHeight);
  }catch(error){
+  if(id!==viewId)return;
+  gallery.clear();
+  $('records').inert=false;
+  if(filter)$('stats').textContent='搜索失败，请重试';
   meta.hidden=true;
   $('page').textContent=$('pages').textContent='–';
   $('title').textContent=error.message==='empty'?'暂无会话日志':'暂时无法读取';
-  notice(({thread:'请从 Codex 当前会话的侧边栏打开拾页。',empty:'完成一轮对话后，点击右上角重试。'})[error.message]||'请检查本地日志和插件连接，然后重试。');
+  notice(({thread:'请从 Codex 当前会话的侧边栏打开拾页。',empty:'可从本地记录生成当前会话日志，无需发送新消息。'})[error.message]||'请检查本地日志和插件连接，然后重试。');
+  if(error.message==='empty')rebuildUI.empty();
   $('refresh').textContent='重试';
- }finally{$('refresh').disabled=false}
+ }finally{if(id===viewId)$('refresh').disabled=false}
 }
 $('prev').onclick=()=>show(page-1,true);
 $('next').onclick=()=>show(page+1,true);
 $('size').onchange=()=>show(Math.floor(page*size/Number($('size').value)),true);
 $('refresh').onclick=()=>show(page);
 window.addEventListener('message',onHost);
-show(0);
