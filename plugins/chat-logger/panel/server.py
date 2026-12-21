@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "scripts"))
+import history
 import rebuild
 import export_log
 
@@ -43,7 +44,7 @@ def tool(name, title, properties, opens=False):
     if opens:
         meta["ui"]["resourceUri"] = URI
         meta["openai/ui"] = {"entrypoints": [{"type": "thread"}]}
-    return dict(name=name, title=title, description="只读浏览当前会话的本地 Markdown 日志。",
+    return dict(name=name, title=title, description="只读浏览当前会话的本机历史。",
                 inputSchema=dict(type="object", properties=properties, additionalProperties=False),
                 annotations=dict(readOnlyHint=True, destructiveHint=False, openWorldHint=False),
                 _meta=meta)
@@ -84,6 +85,7 @@ TOOLS = [
         "part": {"type": "integer", "minimum": 0},
     }),
     tool("read_shiye", "读取当前会话", {
+        "manual": {"type": "boolean"},
         "page": {"type": "integer", "minimum": 0},
         "query": {"type": "string", "maxLength": 120},
         "role": {"type": "string", "enum": ["all", "user", "ai"]},
@@ -124,79 +126,37 @@ def find_log(cwd, sid):
     return None
 
 
-def parse(text, sid):
-    starts = rebuild.headings(text)
-    image = re.compile(r"!\[截图 \d+\]\(\./images/" + re.escape(sid) + r"/([0-9a-f]{64}\.(?:png|jpg|gif|webp))\)")
-    turns = []
-    for n, match in enumerate(starts, 1):
-        raw = text[match.end():starts[n].start() if n < len(starts) else None]
-        question, _, answer = raw.partition("\n**AI：**")
-        flags = []
-        refs = image.findall(question)
-        image_count = len(refs)
-        if image_count:
-            flags.append("image")
-        if "\n**用户（补充）：**" in question:
-            flags.append("extra")
-        if "\n**状态：**" in question:
-            flags.append("stop")
-        question = question.removeprefix("**用户：**").strip()
-        for label in ("用户（补充）", "状态"):
-            question = question.replace(f"**{label}：**", label + "：")
-        # Keep boundaries separate from literal placeholder text in user messages.
-        sections = image.split(question)[::2] if refs else []
-        turns.append(dict(n=n, question=image.sub("〔截图〕", question), answer=answer.strip(),
-                          flags=flags, images=image_count, sections=sections, refs=refs))
-    return turns
-
-
-@lru_cache(maxsize=3)
-def load(path, sid, mtime, size):
-    return parse(path.read_text(encoding="utf8"), sid)
-
-
 # Multiple of three so Base64 parts concatenate without internal padding.
 IMAGE_PART = 768 * 1024
 IMAGE_LIMIT = 16 * 1024 * 1024
 
 
-def image_part(folder, sid, turn, index, part):
+def image_part(source, turn, index, part):
     if (type(index) is not int or not 1 <= index <= turn["images"]
             or type(part) is not int or part < 0):
         return {"error": "missing"}
-    # Only filenames captured by the session-specific regex can reach the filesystem.
-    name = turn["refs"][index - 1]
-    path = folder / "images" / sid / name
-    try:
-        if (path.resolve() != folder.resolve() / "images" / sid / name
-                or any(node.is_symlink() or getattr(node, "is_junction", lambda: False)()
-                       for node in (path, path.parent, path.parent.parent))
-                or not path.is_file()):
-            return {"error": "missing"}
-        with path.open("rb") as stream:
-            info = os.fstat(stream.fileno())
-            if info.st_nlink != 1:
-                return {"error": "invalid"}
-            if info.st_size > IMAGE_LIMIT:
-                return {"error": "large"}
-            if part * IMAGE_PART >= info.st_size:
-                return {"error": "invalid"}
-            data = stream.read(IMAGE_LIMIT + 1)
-    except (OSError, RuntimeError):
+    position, selected, count = turn["refs"][index - 1]
+    if position is None:
         return {"error": "missing"}
-    if len(data) != info.st_size or hashlib.sha256(data).hexdigest() != path.stem:
-        return {"error": "invalid"}
-    magics = {
-        ".png": data.startswith(b"\x89PNG\r\n\x1a\n") and data.endswith(b"IEND\xaeB\x60\x82"),
-        ".jpg": data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9"),
-        ".gif": data.startswith((b"GIF87a", b"GIF89a")) and data.endswith(b";"),
-        ".webp": data.startswith(b"RIFF") and data[8:12] == b"WEBP",
-    }
-    if not magics.get(path.suffix):
+    try:
+        with source.open("rb") as stream:
+            message = rebuild.log.ImagePrompt("", count, position)
+            url = rebuild.log.image_urls(message, stream)[selected]
+        if not isinstance(url, str):
+            return {"error": "missing"}
+        if len(url) > 4 * ((IMAGE_LIMIT + 2) // 3) + 64:
+            return {"error": "large"}
+        data = rebuild.log.decode_image(url)
+        if len(data) > IMAGE_LIMIT:
+            return {"error": "large"}
+        if part * IMAGE_PART >= len(data):
+            return {"error": "invalid"}
+        suffix = rebuild.log.image_extension(data)
+    except (ValueError, OSError, TypeError, KeyError, IndexError):
         return {"error": "invalid"}
     start = part * IMAGE_PART
-    return dict(mime="image/" + ("jpeg" if path.suffix == ".jpg" else path.suffix[1:]),
-                digest=path.stem, parts=(len(data)+IMAGE_PART-1)//IMAGE_PART,
+    return dict(mime="image/" + ("jpeg" if suffix == "jpg" else suffix),
+                digest=hashlib.sha256(data).hexdigest(), parts=(len(data)+IMAGE_PART-1)//IMAGE_PART,
                 chunk=base64.b64encode(data[start:start+IMAGE_PART]).decode("ascii"))
 
 
@@ -211,14 +171,28 @@ def browse(meta, args, home=HOME):
     sid = thread_id(meta)
     if not sid:
         return {"error": "thread"}
+    if type(args.get("manual", False)) is not bool:
+        raise ValueError()
     try:
-        cwd = project(home, sid)
-        path = find_log(cwd, sid)
-        if not path:
-            return {"error": "empty", "revision": rebuild.revision(sid, None)}
-        stat = path.stat()
-        turns = load(path, sid, stat.st_mtime_ns, stat.st_size)
-    except (OSError, ValueError):
+        source, cwd = rebuild.session_source(home, sid)
+        # A locked archive must not block independent reading or authorize replacement.
+        try:
+            path = find_log(cwd, sid)
+            revision = rebuild.revision(sid, path)
+        except OSError:
+            path = revision = None
+        entry = history.read(source, sid, path is not None or args.get("manual", False))
+        if "number" not in args or entry is None:
+            try:
+                title = rebuild.log.title_for(home / "session_index.jsonl", sid)
+            except (OSError, AttributeError):
+                title = None
+            info = dict(title=title or (path.stem if path else "当前会话"),
+                        hasLog=bool(path), revision=revision)
+        if entry is None:
+            return dict(info, error="empty")
+        turns = entry.turns
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError, rebuild.log.Conflict):
         return {"error": "unavailable"}
     if "number" in args:
         n = args["number"]
@@ -226,7 +200,7 @@ def browse(meta, args, home=HOME):
             return {"error": "missing"}
         turn = turns[n-1]
         if "index" in args:
-            return image_part(path.parent, sid, turn, args["index"], args.get("part", 0))
+            return image_part(source, turn, args["index"], args.get("part", 0))
         return {"turn": {k: v for k, v in turn.items() if k != "refs"}}
     query = args.get("query", "")
     role = args.get("role", "all")
@@ -280,9 +254,9 @@ def browse(meta, args, home=HOME):
     rows = [dict(n=item["n"], flags=item["flags"], images=item["images"], matches=count,
                  question=excerpt(q, qi), answer=excerpt(a, ai))
             for item, q, a, qi, ai, count in matches[page*size:(page+1)*size]]
-    return dict(title=path.stem, revision=rebuild.revision(sid, path), total=len(turns), hits=len(matches), page=page,
+    return dict(**info, total=len(turns), hits=len(matches), page=page,
                 occurrences=occurrences, images=sum(t["images"] for t in turns),
-                updated=datetime.fromtimestamp(stat.st_mtime).strftime("%m/%d %H:%M"),
+                updated=datetime.fromtimestamp(entry.modified / 1e9).strftime("%m/%d %H:%M"),
                 rows=rows, pageSize=size)
 
 
@@ -362,14 +336,13 @@ def route(method, params):
         except (OSError, ValueError, KeyError, TypeError, RuntimeError):
             data = {"error": "无法安全完成写入，请检查源记录、文件占用、路径长度及磁盘权限。"}
         finally:
-            load.cache_clear()
             project.cache_clear()
         return dict(structuredContent=data, content=[dict(type="text", text=json.dumps(data, ensure_ascii=False))])
     if method == "tools/call" and params.get("name") == "read_shiye_image":
         args = params.get("arguments") or {}
         if set(args) - {"number", "index", "part"} or not {"number", "index"} <= args.keys():
             raise ValueError()
-        data = browse(params.get("_meta") or {}, args)
+        data = browse(params.get("_meta") or {}, args, HOME)
         return dict(structuredContent=data, content=[dict(type="text", text="拾页 · 截图")])
     if method == "tools/call" and params.get("name") in ("open_shiye", "read_shiye"):
         args = params.get("arguments") or {}

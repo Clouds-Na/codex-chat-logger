@@ -10,18 +10,10 @@ const rebuildUI=(()=>{
    button.disabled=false;
   }
  }
- function empty(){
-  if(!current)return;
-  const create=document.createElement('button');
-  create.className='create-log';
-  create.textContent='立即生成日志';
-  create.onclick=open;
-  $('records').append(create);
- }
  function open(){
   if(!current||busy||dialog.open)return;
   confirmed=current;
-  const missing=current.error==='empty';
+  const missing=current.hasLog===false||current.error==='empty';
   title.textContent=missing?'生成当前会话日志？':'重建当前会话日志？';
   detail.textContent=(missing?'从本地记录生成 Markdown 和截图，保存到当前项目的「会话日志」目录。':
    '将重新生成「'+current.title+'」的 Markdown 和截图。原文件会先备份到「会话日志/.backups/」，手写批注仅保留在备份中。')+
@@ -37,7 +29,7 @@ const rebuildUI=(()=>{
  action.onclick=async()=>{
   if(busy||!confirmed)return;
   busy=true;
-  const creating=confirmed.error==='empty';
+  const creating=confirmed.hasLog===false||confirmed.error==='empty';
   action.hidden=true;
   cancel.disabled=true;
   cancel.textContent='处理中…';
@@ -69,5 +61,5 @@ const rebuildUI=(()=>{
    show(creating?0:page);
   }
  };
- return {reset,bind,empty};
+ return {reset,bind};
 })();

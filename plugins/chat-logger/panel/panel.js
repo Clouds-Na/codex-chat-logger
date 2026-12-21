@@ -167,7 +167,7 @@ function onHost(event){
  }
 }
 async function read(args){
- const result=await request('tools/call',{name:'read_shiye',arguments:args});
+ const result=await request('tools/call',{name:'read_shiye',arguments:args},60000);
  return result.structuredContent??JSON.parse(result.content[0].text);
 }
 function card(row,filter){
@@ -228,7 +228,24 @@ function notice(text){
  $('records').replaceChildren(p);
 }
 let viewId=0;
-async function show(target,reposition=false,restore=null){
+function offerLoad(data,target){
+ gallery.clear();
+ $('title').textContent=data.title||'当前会话';
+ document.querySelector('.meta').hidden=true;
+ $('find').disabled=$('quickFind').disabled=true;
+ $('page').textContent=$('pages').textContent='–';
+ $('records').inert=false;
+ $('records').replaceChildren($('loadPrompt').content.cloneNode(true));
+ if(!data.revision)$('records').querySelector('small').textContent='本地日志暂不可访问，仍可从会话历史阅读。';
+ const load=$('loadHistory');
+ load.onclick=()=>{
+  load.disabled=true;
+  load.textContent='正在加载…';
+  show(target,false,null,true);
+ };
+ $('refresh').textContent='刷新';
+}
+async function show(target,reposition=false,restore=null,manual=false){
  const id=++viewId;
  rebuildUI.reset();
  exportUI.bind(null);
@@ -255,15 +272,16 @@ async function show(target,reposition=false,restore=null){
    target=applyReading()?'last':0;
    restore=null;
   }
-  $('find').disabled=$('quickFind').disabled=false;
   $('openSettings').disabled=false;
   const data=await read({page:target==='last'?0:target,lastPage:target==='last',
    pageSize:Number($('size').value),order:readingOrder,
-   ...(restore?.target?{targetTurn:restore.target}:{}),...filter});
+   ...(manual?{manual:true}:{}),...(restore?.target?{targetTurn:restore.target}:{}),...filter});
   if(id!==viewId)return;
   rebuildUI.bind(data);
   exportUI.bind(data);
+  if(data.error==='empty')return offerLoad(data,target);
   if(data.error)throw Error(data.error);
+  $('find').disabled=$('quickFind').disabled=false;
   page=data.page;
   size=data.pageSize;
   const pages=Math.ceil((data.hits??data.total)/size);
@@ -280,7 +298,7 @@ async function show(target,reposition=false,restore=null){
   $('next').disabled=page+1>=pages;
   $('size').disabled=!pages;
   $('records').replaceChildren(...data.rows.map(row=>card(row,filter)));
-  if(!pages)notice(filter?'没有找到匹配的对话，试试其他关键词或筛选条件。':'日志中还没有可展示的对话。');
+  if(!pages)notice(filter?'没有找到匹配的对话，试试其他关键词或筛选条件。':'本次会话还没有已结束的对话。');
   $('refresh').textContent='刷新';
   if(restore)await searchUI.restore(restore,id);
   else if(pinned)window.scrollBy(0,$('records').getBoundingClientRect().top-bar.offsetHeight);
@@ -291,9 +309,9 @@ async function show(target,reposition=false,restore=null){
   if(filter)$('stats').textContent='搜索失败，请重试';
   meta.hidden=true;
   $('page').textContent=$('pages').textContent='–';
-  $('title').textContent=error.message==='empty'?'暂无会话日志':'暂时无法读取';
-  notice(({thread:'请从 Codex 当前会话的侧边栏打开拾页。',empty:'可直接导出当前会话，无需生成项目日志。也可以在项目中生成日志后阅读。'})[error.message]||'请检查本地日志和插件连接，然后重试。');
-  if(error.message==='empty')rebuildUI.empty();
+  $('find').disabled=$('quickFind').disabled=true;
+  $('title').textContent='暂时无法读取';
+  notice(error.message==='thread'?'请从 Codex 当前会话的侧边栏打开拾页。':'无法读取本机会话历史，请检查源记录和插件连接后重试。');
   $('refresh').textContent='重试';
  }finally{if(id===viewId)$('refresh').disabled=false}
 }

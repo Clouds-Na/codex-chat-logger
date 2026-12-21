@@ -33,7 +33,7 @@ const answer=[
    c.getContext('2d').fillRect(0,0,1200,900);
    return c.toDataURL().split(',')[1];
   });
-  let missing=true,empty=false;
+  let missing=true,empty=false,loaded=false;
   const defaults={defaultOn:true,mode:'inherit',autoRebuild:false,pageSize:10,startPage:'first',order:'asc'};
   const prefs={project:'会话日志统计',...defaults,revision:'d'.repeat(64)};
   let failSave=false;
@@ -59,7 +59,8 @@ const answer=[
     empty=false;
     return {structuredContent:{filename:'测试.md',count:21,images:2,elapsed:80,backup:create?null:'.backups/test.md.bak'}};
    }
-   if(empty)return {structuredContent:{error:'empty',revision:'b'.repeat(64)}};
+   if(m.params.name==='read_shiye'&&m.params.arguments.manual)loaded=true;
+   if(empty&&!loaded)return {structuredContent:{error:'empty',hasLog:false,title:'无日志测试',revision:'b'.repeat(64)}};
    const {number,pageSize,query,role,imagesOnly,lastPage,targetTurn,order}=m.params.arguments;
    let page=m.params.arguments.page||0;
    if(lastPage)page=Math.floor(20/pageSize);
@@ -77,7 +78,7 @@ const answer=[
    }
    if(number===11)return {structuredContent:{turn:{n:number,question,answer,images:2,
     sections:[question,'用户（补充）：第二张','']}}};
-   const data=number?{turn:{question,answer}}:{title:'测试',revision:'a'.repeat(64),total:21,images:0,updated:'今日',page,pageSize,
+   const data=number?{turn:{question,answer}}:{title:'测试',hasLog:!empty,revision:(empty?'b':'a').repeat(64),total:21,images:0,updated:'今日',page,pageSize,
     rows:[{question,answer:answer.slice(0,180),n:order==='desc'?21-page*pageSize:page*pageSize+1,images:page?2:0}]};
    return {structuredContent:data};
   });
@@ -264,7 +265,14 @@ const answer=[
   await loc('#openSettings').click();
   await loc('#recordMode:enabled').waitFor();
   await loc('#closeSettings').click();
-  await loc('.create-log').click();
+  assert.equal(writes().length,1);
+  assert(await loc('#find').isDisabled());
+  await loc('#loadHistory').click();
+  await loc('article').first().waitFor();
+  assert(loaded);
+  assert.equal(writes().length,1);
+  assert(await loc('#find').isEnabled());
+  await loc('#rebuild').click();
   assert.equal(await loc('#confirmBuild').innerText(),'确认生成');
   await loc('#confirmBuild').click();
   await loc('#cancelBuild:enabled').waitFor();

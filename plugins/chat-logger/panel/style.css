@@ -147,3 +147,12 @@ article{scroll-margin-top:72px}
 @media(max-width:380px){.pager{gap:5px;font-size:12px}.pager select{padding:0 2px}h2{font-size:14px}}
 
 .row[hidden]{display:none}
+
+.load-prompt{text-align:center;border-radius:18px;border:1px solid var(--line);padding:24px 12px;background:linear-gradient(145deg,#849dff0c,#a895ff10)}
+.load-prompt .ico{width:30px;height:30px;color:#aebcff}
+.day .load-prompt .ico{color:#4276ca}
+.load-prompt h3{margin:10px 0;font-size:17px}
+.load-prompt p,.load-prompt small{color:var(--sub);line-height:1.7}
+.load-prompt p{font-size:14px;margin:0 0 16px}
+.load-prompt small{display:block;margin:14px 0 0;font-size:12px}
+.load-prompt button:disabled{opacity:.65;cursor:wait}

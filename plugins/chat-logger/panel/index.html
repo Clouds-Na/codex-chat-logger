@@ -153,6 +153,15 @@
 <button id="next" disabled aria-label="下一页"><svg class="ico"><use href="#arrow"/></svg></button></div></div>
 <section class="list"><div id="records"></div>
 <footer>拾页　 /　 ORBIT</footer></section></main>
+<template id="loadPrompt">
+ <div class="load-prompt">
+  <svg class="ico" aria-hidden="true"><use href="#book"/></svg>
+  <h3>阅读当前会话</h3>
+  <p>从本机历史加载对话和截图。<br>无需发送消息，不会创建项目文件。</p>
+  <button id="loadHistory" class="create-log">加载当前会话</button>
+  <small>需要保存到项目时，点击上方「重建」。</small>
+ </div>
+</template>
 <template id="card">
 <article><details><summary class="line"><b></b><svg class="ico"><use href="#arrow"/></svg></summary>
 <div class="row"><i>我</i><div class="body"></div></div>

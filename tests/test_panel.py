@@ -30,6 +30,132 @@ class PanelTests(unittest.TestCase):
                              "\n## 第 2 轮\n\n**用户：** 继续\n\n**用户（补充）：** 新消息\n"
                              "\n**状态：** ⏹️ 用户主动中止\n", encoding="utf8")
 
+        self.source = session
+        self.header = session.read_bytes()
+        self.turn(1, ["提问"], "笔记\n## 第 1 轮\n\n**用户：** 这是引用")
+        self.turn(2, ["继续", "新消息"], None)
+        self.addCleanup(panel.history._cache.clear)
+
+    def turn(self, n, messages, answer, resume=False):
+        import base64
+        tid = str(n)
+        def event(kind, **fields):
+            return dict(type="event_msg", payload=dict(type=kind,turn_id=tid,**fields))
+        rows = [event("task_started",turn_attribution=dict(turn_trigger="resume_interrupted_task" if resume else "composer"))]
+        for m in messages:
+            if isinstance(m, tuple):
+                text, data = m
+                url = "data:image/png;base64," + base64.b64encode(data).decode()
+                rows.append(dict(type="response_item",payload=dict(type="message",role="user",
+                    internal_chat_message_metadata_passthrough=dict(turn_id=tid),
+                    content=[dict(type="input_image",image_url=url)])))
+                content = [dict(type="text",text=text),dict(type="image")]
+            else:
+                content = [dict(type="text",text=m)]
+            rows.append(event("item_completed",item=dict(type="UserMessage",content=content)))
+        rows.append(event("turn_aborted",reason="interrupted") if answer is None else
+                    event("task_complete",last_agent_message=answer))
+        with self.source.open("ab") as out:
+            for row in rows:
+                out.write(json.dumps(row,ensure_ascii=False).encode()+b"\n")
+
+    def test_manual_only_then_incremental(self):
+        from unittest.mock import patch
+        self.path.unlink()
+        self.folder.rmdir()
+        def read(**args):
+            return panel.browse(self.meta,args,self.home)
+        with patch.object(panel.history.log, "scan", wraps=panel.history.log.scan) as scan:
+            self.assertEqual(read()["error"],"empty")
+            self.assertEqual(read(query="提问")["error"],"empty")
+            scan.assert_not_called()
+            self.assertFalse(read(manual=True)["hasLog"])
+            self.assertEqual(read()["total"],2)
+            self.assertEqual(scan.call_count,1)
+            offset=self.source.stat().st_size
+            self.turn(3, [], "恢复完成", resume=True)
+            self.assertEqual(read(number=2)["turn"]["answer"],"恢复完成")
+            self.assertEqual(scan.call_args.args[1],offset)
+            self.assertEqual(read()["total"],2)
+            self.turn(4, ["新问题"], "完成")
+            self.assertEqual(read(query="新问题")["hits"],1)
+            self.assertFalse(self.folder.exists())
+            self.source.write_bytes(self.header)
+            self.turn(5,["覆盖"],"新")
+            self.assertEqual(read()["total"],1)
+            self.assertEqual(scan.call_args.args[1],0)
+            self.source.unlink()
+            self.assertEqual(read()["error"],"unavailable")
+
+    def test_partial_and_compacted(self):
+        read=lambda: panel.browse(self.meta,{},self.home)
+        self.assertEqual(read()["total"],2)
+        self.turn(3,["a"],"b")
+        raw=self.source.read_bytes()
+        self.source.write_bytes(raw[:-4])
+        self.assertEqual(read()["total"],2)
+        with self.source.open("ab") as out:
+            out.write(raw[-4:])
+            out.write(b'{"timestamp":"2026-01-02","ordinal":23,"type":"compacted","payload":{"text":"'+b'x'*140000+b'"}}\n')
+        self.turn(4,["c"],"d")
+        self.assertEqual(read()["total"],4)
+
+    def test_cache_limits(self):
+        from unittest.mock import patch
+        cache=panel.history._cache
+        cache.clear()
+        for n in range(4):
+            panel.history.read(self.source,str(n),True)
+        self.assertEqual(len(cache),3)
+        self.assertIsNone(panel.history.read(self.source,'0',False))
+        panel.history.read(self.source,'1',False)
+        panel.history.read(self.source,'4',True)
+        self.assertIsNone(panel.history.read(self.source,'2',False))
+        with patch.object(panel.history,'MAX_BYTES',10):
+            self.assertEqual(len(panel.history.read(self.source,'4',True).turns),2)
+            self.assertLessEqual(sum(c.cost for c in cache.values()),10)
+
+    def test_source_identity_title_and_stale_archive(self):
+        def read(**args):
+            return panel.browse(self.meta,args,self.home)
+        self.path.write_text(f"<!-- codex-session-id: {self.sid} -->\n手写内容",encoding="utf8")
+        self.assertEqual(read()["total"],2)
+        self.assertEqual(read(query="手写内容")["hits"],0)
+        replacement = self.source.with_suffix(".new")
+        replacement.write_bytes(self.source.read_bytes().replace("提问".encode(),"替换".encode()))
+        replacement.replace(self.source)
+        self.assertEqual(read(query="替换")["hits"],1)
+        (self.home/"session_index.jsonl").write_text(
+            json.dumps(dict(id=self.sid,thread_name="最新标题"))+"\n",encoding="utf8")
+        self.path.unlink()
+        data=read()
+        self.assertEqual(data["title"],"最新标题")
+        self.assertFalse(data["hasLog"])
+        self.source.write_bytes(self.source.read_bytes().replace(self.sid.encode(),b"other"))
+        self.assertEqual(read()["error"],"unavailable")
+
+    def test_unreadable_markdown_allows_manual_read(self):
+        from unittest.mock import patch
+        with patch.object(panel,"find_log",side_effect=PermissionError):
+            data=panel.browse(self.meta,dict(manual=True),self.home)
+            self.assertEqual(data["total"],2)
+            self.assertIsNone(data["revision"])
+
+    def test_manual_image_without_archive(self):
+        import base64
+        from unittest.mock import patch
+        self.path.unlink()
+        self.folder.rmdir()
+        gif=b"GIF89a;"
+        self.turn(3,[("图",gif)],"ok")
+        with patch.object(panel,"HOME",self.home):
+            def call(tool,**args):
+                return panel.route("tools/call",dict(name=tool,arguments=args,_meta=self.meta))["structuredContent"]
+            self.assertEqual(call("open_shiye")["error"],"empty")
+            self.assertEqual(call("read_shiye",manual=True,imagesOnly=True)["hits"],1)
+            self.assertEqual(base64.b64decode(call("read_shiye_image",number=3,index=1)["chunk"]),gif)
+            self.assertFalse(self.folder.exists())
+
     def test_host_scope(self):
         self.assertEqual(panel.browse({}, {"threadId": self.sid}, self.home)["error"], "thread")
         self.assertEqual(panel.browse({"threadId": "../"}, {}, self.home)["error"], "thread")
@@ -89,9 +215,8 @@ class PanelTests(unittest.TestCase):
 
     def test_descending_pages_and_context(self):
         from unittest.mock import patch
-        with self.path.open("a", encoding="utf8") as out:
-            for n in range(3, 24):
-                out.write(f"\n## 第 {n} 轮\n\n**用户：** 提问{n}\n\n**AI：** 回复\n")
+        for n in range(3,24):
+            self.turn(n,["提问"+str(n)],"回复")
         def read(**args):
             with patch.object(panel, "HOME", self.home):
                 return panel.route("tools/call", dict(name="read_shiye", _meta=self.meta,
@@ -126,7 +251,7 @@ class PanelTests(unittest.TestCase):
 
     def test_reader(self):
         from unittest.mock import patch
-        with patch.object(panel, "project", return_value=self.home):
+        with patch.object(panel, "HOME", self.home):
             def call(name, **args):
                 return panel.route("tools/call", {"name": name, "_meta": self.meta,
                                    "arguments": args})["structuredContent"]
@@ -139,13 +264,8 @@ class PanelTests(unittest.TestCase):
         self.assertIn("read_shiye", html)
 
     def test_paging_and_image_count(self):
-        link = f"./images/{self.sid}/{'a'*64}.png"
-        with self.path.open("a", encoding="utf8") as f:
-            for n in range(3, 24):
-                f.write(f"\n## 第 {n} 轮\n\n**用户：** {n}\n\n")
-                if n == 3:
-                    f.write(f"![截图 1]({link})\n\n![截图 2]({link})\n\n")
-                f.write("**AI：** " + "答"*500 + "\n")
+        for n in range(3,24):
+            self.turn(n,[(str(n), b"bad")]*2 if n==3 else [str(n)],"答"*500)
         def read(**args):
             return panel.browse(self.meta, dict(oldest=True, **args), self.home)
         self.assertEqual(read()["images"], 2)
@@ -167,10 +287,8 @@ class PanelTests(unittest.TestCase):
         directory.mkdir(parents=True)
         file = directory / name
         file.write_bytes(data)
-        ref = f"![截图 1](./images/{self.sid}/{name})"
-        self.path.write_text(f"<!-- codex-session-id: {self.sid} -->\n\n## 第 1 轮\n\n"
-                             f"**用户：** 原文〔截图〕\n\n{ref}\n\n**用户（补充）：** 第二张\n\n{ref}\n"
-                             f"\n**AI：** {ref}\n", encoding="utf8")
+        self.source.write_bytes(self.header)
+        self.turn(1,[("原文〔截图〕",data),("第二张",data)],"答")
         return file
 
     def test_image_parts_and_positions(self):
@@ -205,20 +323,22 @@ class PanelTests(unittest.TestCase):
         with patch.object(panel, "IMAGE_LIMIT", 10):
             self.assertEqual(read()["error"], "large")
         file.write_bytes(b"changed")
-        self.assertEqual(read()["error"], "invalid")
+        self.assertEqual(read()["parts"],2)
         file.unlink()
-        self.assertEqual(read()["error"], "missing")
+        self.assertEqual(read()["parts"],2)
+        self.source.write_bytes(self.header)
+        self.turn(1,[("坏图",b"bad")],"答")
+        self.assertEqual(read()["error"],"invalid")
 
     def test_foreign_image_not_admitted(self):
         self.image_fixture()
-        self.path.write_text(self.path.read_text('utf8').replace("images/"+self.sid, "images/other"),'utf8')
+        self.source.write_bytes(self.header)
+        self.turn(1,[f"![截图 1](./images/{self.sid}/{'a'*64}.png)"],"答")
         self.assertEqual(panel.browse(self.meta, {}, self.home)["images"],0)
         self.assertIn("error",panel.browse(self.meta,dict(number=1,index=1),self.home))
 
     def test_search_roles_counts_and_excerpt(self):
-        with self.path.open('a',encoding='utf8') as f:
-            f.write("\n## 第 3 轮\n\n**用户：** MCP 和 mcp\n\n**用户（补充）：** McP\n\n**AI：** "
-                    + "甲"*1000 + "MCP [a+b]\n")
+        self.turn(3,["MCP 和 mcp","McP"],"甲"*1000+"MCP [a+b]")
         def read(**kwargs):
             return panel.browse(self.meta, dict(query=" mCp ", **kwargs),self.home)
         r = read()
@@ -235,10 +355,8 @@ class PanelTests(unittest.TestCase):
                 panel.browse(self.meta,args,self.home)
 
     def test_search_filtered_pages(self):
-        with self.path.open('a',encoding='utf8') as f:
-            for i in range(3,24):
-                f.write(f"\n## 第 {i} 轮\n\n**用户：** 例子\n\n**AI：** " +
-                        ('奇数' if i%2 else '偶数')+'\n')
+        for i in range(3,24):
+            self.turn(i,["例子"],"奇数" if i%2 else "偶数")
         r=panel.browse(self.meta,dict(query='奇数',role='ai',pageSize=5,page=1,oldest=True),self.home)
         self.assertEqual(r['hits'],11)
         self.assertEqual([row['n'] for row in r['rows']],[13,15,17,19,21])
