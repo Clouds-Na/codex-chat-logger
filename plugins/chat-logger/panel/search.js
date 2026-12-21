@@ -71,7 +71,7 @@ const searchUI=(()=>{
   if(!origin||results||$('records').inert)return;
   results=snapshot();
   layout();
-  show(Math.floor((number-1)/size),false,{opened:[number],target:number});
+  show(0,false,{opened:[number],target:number});
  }
  function returnResults(){
   const state=results;
@@ -152,7 +152,7 @@ const searchUI=(()=>{
  input.addEventListener('compositionend',()=>{composing=false;if(!finder.hidden)schedule(250)});
  input.oninput=e=>{if(!e.isComposing&&!finder.hidden)schedule(250)};
  document.addEventListener('keydown',e=>{
-  if(e.isComposing||composing||$('viewer').open||$('rebuildDialog').open)return;
+  if(e.isComposing||composing||document.querySelector('dialog[open]'))return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'&&!$('find').disabled){
    e.preventDefault();open();
   }else if(e.key==='Escape'&&origin){
@@ -162,6 +162,6 @@ const searchUI=(()=>{
    e.preventDefault();schedule(0);
   }
  });
- return {filter,report,restore,decorate,snippet,highlight};
+ return {filter,report,restore,decorate,snippet,highlight,active:()=>!!origin};
 })();
 show(0);

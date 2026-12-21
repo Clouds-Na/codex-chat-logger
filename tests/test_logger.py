@@ -74,6 +74,65 @@ class SyncTests(unittest.TestCase):
     def output(self):
         return self.logs / "日志.md"
 
+    def set_pref(self, key, value):
+        self.data.mkdir(exist_ok=True)
+        store = logger.project_store(self.data, self.project)
+        rev = logger.recording_settings(self.data, store)["revision"]
+        return logger.recording_settings(self.data, store, dict(key=key, value=value, revision=rev))
+
+    def test_pause_both_hooks_and_override(self):
+        self.turn(1)
+        self.set_pref("defaultOn", False)
+        for event in ("Stop", "Interrupt"):
+            self.event["hook_event_name"] = event
+            self.run_hook()
+        self.assertFalse(self.logs.exists())
+        self.assertFalse((self.data / "sync").exists())
+        self.set_pref("mode", "on")
+        self.run_hook()
+        self.assertTrue(self.output().exists())
+        other = logger.project_store(self.data, self.home)
+        self.assertFalse(logger.recording_settings(self.data, other)["enabled"])
+        self.set_pref("mode", "off")
+        self.set_pref("defaultOn", True)
+        before = self.state().read_bytes(), self.output().read_bytes()
+        self.turn(2)
+        self.run_hook()
+        self.assertEqual(before, (self.state().read_bytes(), self.output().read_bytes()))
+        self.set_pref("mode", "inherit")
+        self.turn(3)
+        self.run_hook()
+        self.run_hook()
+        self.assertEqual(json.loads(self.state().read_bytes())["count"], 3)
+        self.assertEqual(self.output().read_text(encoding="utf8").count("## 第 2 轮"), 1)
+
+    def test_auto_rebuild_preference(self):
+        self.turn(1)
+        self.run_hook()
+        self.state().with_name(".dev.json").write_bytes(line(DEV_AUTO_REBUILD=True))
+        self.assertTrue(self.set_pref("mode", "off")["autoRebuild"])
+        self.output().unlink()
+        self.turn(2)
+        self.run_hook()
+        self.assertFalse(self.output().exists())
+        self.set_pref("autoRebuild", False)
+        self.set_pref("mode", "on")
+        with self.assertRaises(logger.Conflict):
+            self.run_hook()
+        self.assertFalse(self.output().exists())
+        self.set_pref("autoRebuild", True)
+        self.run_hook()
+        self.assertEqual(json.loads(self.state().read_bytes())["count"], 2)
+
+    def test_invalid_recording_file_stops_writes(self):
+        self.turn(1)
+        self.data.mkdir()
+        for raw in (b"{", b'{"defaultOn":"false","projects":{}}'):
+            (self.data / "recording.json").write_bytes(raw)
+            with self.assertRaises(logger.Conflict):
+                self.run_hook()
+            self.assertFalse(self.logs.exists())
+
     def photo(self, key, urls, text="", tid="photo", source_tid=None, count=None):
         self.event["turn_id"] = tid
         response = dict(type="message", role="user",

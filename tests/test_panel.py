@@ -36,6 +36,71 @@ class PanelTests(unittest.TestCase):
         self.path.write_text("<!-- codex-session-id: other -->\n", encoding="utf8")
         self.assertEqual(panel.browse(self.meta, {}, self.home)["error"], "empty")
 
+    def test_settings_without_log(self):
+        from unittest.mock import patch
+        import os
+        self.path.unlink()
+        self.folder.rmdir()
+        data = self.home / "prefs"
+        def call(args=None):
+            name = "read_shiye_settings" if args is None else "update_shiye_settings"
+            return panel.route("tools/call", dict(name=name, _meta=self.meta,
+                               arguments=args or {}))["structuredContent"]
+        with patch.object(panel, "HOME", self.home), patch.dict(os.environ, PLUGIN_DATA=str(data)):
+            before = call()
+            self.assertTrue(before["enabled"])
+            self.assertFalse(before["autoRebuild"])
+            self.assertEqual(before["mode"], "inherit")
+            self.assertFalse(data.exists())
+            args = dict(revision=before["revision"], key="mode", value="off")
+            self.assertIn("error", call(dict(args, value=True)))
+            with self.assertRaises(ValueError):
+                call(dict(args, cwd=str(self.home)))
+            self.assertFalse(call(args)["enabled"])
+            self.assertIn("error", call(dict(args, value="on")))
+            self.assertEqual(call()["mode"], "off")
+            self.assertFalse(self.folder.exists())
+
+    def test_reading_preferences_reset_scope(self):
+        log = panel.rebuild.log
+        store = log.project_store(self.home, self.folder)
+        other = log.project_store(self.home, self.home)
+        def update(key, value, target=store):
+            token = log.recording_settings(self.home, target)["revision"]
+            return log.recording_settings(self.home, target, dict(revision=token, key=key, value=value))
+        update("mode", "off", other)
+        update("defaultOn", False)
+        update("autoRebuild", True)
+        update("pageSize", 5)
+        update("order", "desc")
+        update("startPage", "last")
+        prefs = log.recording_settings(self.home, other)
+        self.assertEqual((prefs["order"],prefs["pageSize"],prefs["startPage"]), ("desc",5,"last"))
+        for key, value in (("pageSize", 6), ("order", True), ("reset", False)):
+            with self.assertRaises(ValueError):
+                update(key, value)
+        original = self.path.read_bytes()
+        prefs = update("reset", True)
+        self.assertEqual((prefs["order"],prefs["pageSize"],prefs["startPage"]), ("asc",10,"first"))
+        self.assertTrue(prefs["enabled"])
+        self.assertFalse(prefs["autoRebuild"])
+        self.assertEqual(log.recording_settings(self.home, other)["mode"], "off")
+        self.assertEqual(self.path.read_bytes(), original)
+
+    def test_descending_pages_and_context(self):
+        from unittest.mock import patch
+        with self.path.open("a", encoding="utf8") as out:
+            for n in range(3, 24):
+                out.write(f"\n## 第 {n} 轮\n\n**用户：** 提问{n}\n\n**AI：** 回复\n")
+        def read(**args):
+            with patch.object(panel, "HOME", self.home):
+                return panel.route("tools/call", dict(name="read_shiye", _meta=self.meta,
+                    arguments=dict(pageSize=5, order="desc", **args)))["structuredContent"]
+        self.assertEqual([r["n"] for r in read(lastPage=True)["rows"]], [3,2,1])
+        self.assertEqual(read(targetTurn=18)["page"], 1)
+        self.assertEqual(read(targetTurn=1)["page"], 4)
+        self.assertEqual(read(query="提问")["rows"][0]["n"], 23)
+
     def test_search_sort_filter_and_detail(self):
         def read(**args):
             return panel.browse(self.meta, args, self.home)

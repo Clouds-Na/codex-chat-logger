@@ -34,17 +34,36 @@ const answer=[
    return c.toDataURL().split(',')[1];
   });
   let missing=true,empty=false;
+  const defaults={defaultOn:true,mode:'inherit',autoRebuild:false,pageSize:10,startPage:'first',order:'asc'};
+  const prefs={project:'会话日志统计',...defaults,revision:'d'.repeat(64)};
+  let failSave=false;
   const shots=()=>calls.filter(m=>m.params?.name==='read_shiye_image').length;
   await page.exposeFunction('host',async m=>{
    calls.push(m);
    if(m.method!=='tools/call')return {};
+   if(m.params.name.endsWith('_shiye_settings')){
+    const {key,value}=m.params.arguments;
+    if(key&&failSave)return {structuredContent:{error:'保存失败'}};
+    if(key==='reset')Object.assign(prefs,defaults);
+    else if(key)prefs[key]=value;
+    return {structuredContent:{...prefs,enabled:prefs.mode==='inherit'?prefs.defaultOn:prefs.mode==='on'}};
+   }
+   if(m.params.name==='export_shiye_log'){
+    const {kind,action}=m.params.arguments;
+    if(kind==='zip'&&action==='check')return {structuredContent:{status:'missing',missing:1,images:2,token:'c'.repeat(32)}};
+    if(action==='cancel')return {structuredContent:{status:'cancelled'}};
+    return {structuredContent:{status:kind==='copy'?'copied':'saved',count:25,images:1,missing:0,filename:'测试.'+kind}};
+   }
    if(m.params.name==='rebuild_shiye_log'){
     const create=empty;
     empty=false;
     return {structuredContent:{filename:'测试.md',count:21,images:2,elapsed:80,backup:create?null:'.backups/test.md.bak'}};
    }
    if(empty)return {structuredContent:{error:'empty',revision:'b'.repeat(64)}};
-   const {number,page=0,pageSize,query,role,imagesOnly}=m.params.arguments;
+   const {number,pageSize,query,role,imagesOnly,lastPage,targetTurn,order}=m.params.arguments;
+   let page=m.params.arguments.page||0;
+   if(lastPage)page=Math.floor(20/pageSize);
+   if(targetTurn)page=Math.floor((order==='desc'?21-targetTurn:targetTurn-1)/pageSize);
    if(query!==undefined){
     if(query==='slow')await new Promise(resolve=>setTimeout(resolve,800));
     const hits=query==='none'?0:1;
@@ -59,7 +78,7 @@ const answer=[
    if(number===11)return {structuredContent:{turn:{n:number,question,answer,images:2,
     sections:[question,'用户（补充）：第二张','']}}};
    const data=number?{turn:{question,answer}}:{title:'测试',revision:'a'.repeat(64),total:21,images:0,updated:'今日',page,pageSize,
-    rows:[{question,answer:answer.slice(0,180),n:page*pageSize+1,images:page?2:0}]};
+    rows:[{question,answer:answer.slice(0,180),n:order==='desc'?21-page*pageSize:page*pageSize+1,images:page?2:0}]};
    return {structuredContent:data};
   });
   await page.evaluate(html=>{
@@ -68,6 +87,28 @@ const answer=[
   },html);
   const frame=page.frameLocator('iframe'),loc=s=>frame.locator(s);
   await loc('.preview').waitFor();
+  await loc('#openSettings').click();
+  await loc('#defaultOn:enabled').waitFor();
+  assert(await loc('#defaultOn').isChecked());
+  assert(await loc('#settingsDialog').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  await loc('#defaultOn').click();
+  await loc('#recordEffective[data-on=false]').waitFor();
+  assert(await loc('#autoRebuild').isDisabled());
+  await loc('#recordMode').selectOption('on');
+  await loc('#autoRebuild:enabled').click();
+  await loc('#autoRebuild:enabled').waitFor();
+  await page.keyboard.press('Escape');
+  await loc('#openSettings').click();
+  await loc('#autoRebuild:enabled').waitFor();
+  assert(await loc('#autoRebuild').isChecked());
+  failSave=true;
+  await loc('#defaultOn').click();
+  await loc('#retrySettings').waitFor();
+  assert(!(await loc('#defaultOn').isChecked()));
+  failSave=false;
+  await loc('#retrySettings').click();
+  await loc('#recordMode:enabled').waitFor();
+  await loc('#closeSettings').click();
   assert.equal(await loc('.md').count(),0);
   assert(!(await loc('.preview').innerText()).includes('**'));
   await loc('summary').click();
@@ -174,6 +215,29 @@ const answer=[
   await loc('#leave').click();await done();
   assert.equal(await loc('#page').innerText(),'2');
   await loc('details[open]').waitFor();
+  const exports=()=>calls.filter(m=>m.params?.name==='export_shiye_log').map(m=>m.params.arguments);
+  await loc('#openExport').click();
+  assert.match(await loc('#exportInfo').innerText(),/全部已结束对话/);
+  assert(await loc('#exportDialog').evaluate(e=>e.scrollWidth<=e.clientWidth));
+  await page.keyboard.press('Escape');
+  await loc('#exportDialog').waitFor({state:'hidden'});
+  assert.equal(exports().length,0);
+  for(const kind of ['zip','copy','md']){
+   await loc('#openExport').click();
+   await loc('[data-kind="'+kind+'"]').click();
+   if(kind==='zip'){
+    await loc('#skipExport:text("继续导出")').waitFor();
+    assert.match(await loc('#exportInfo').innerText(),/1 张无法恢复/);
+    await loc('#skipExport').click();
+   }
+   await loc('#finishExport:text("完成")').waitFor();
+   assert.equal(await loc('#exportTitle').innerText(),kind==='copy'?'图文文件已复制':'导出完成');
+   await loc('#finishExport').click();
+  }
+  assert.deepEqual(exports().map(a=>a.action),['check','continue','check','check']);
+  assert(exports().every(a=>!a.revision));
+  assert.equal(exports()[1].token,'c'.repeat(32));
+  assert.equal(await loc('#page').innerText(),'2');
   const writes=()=>calls.filter(m=>m.params?.name==='rebuild_shiye_log');
   await loc('#rebuild').click();
   await loc('#cancelBuild').click();
@@ -186,6 +250,20 @@ const answer=[
   assert.deepEqual(writes()[0].params.arguments,{revision:'a'.repeat(64)});
   empty=true;
   await loc('#refresh').click();
+  await loc('.create-log').waitFor();
+  await loc('#openExport').click();
+  await loc('[data-kind=zip]').click();
+  await loc('#skipExport').waitFor();
+  await loc('#closeExport').click();
+  await loc('#openExport').click();
+  await loc('[data-kind=md]').click();
+  await loc('#finishExport:text("完成")').waitFor();
+  assert.match(await loc('#exportInfo').innerText(),/25 轮/);
+  assert.deepEqual(exports().slice(-3).map(a=>a.action),['check','cancel','check']);
+  await loc('#finishExport').click();
+  await loc('#openSettings').click();
+  await loc('#recordMode:enabled').waitFor();
+  await loc('#closeSettings').click();
   await loc('.create-log').click();
   assert.equal(await loc('#confirmBuild').innerText(),'确认生成');
   await loc('#confirmBuild').click();
@@ -193,6 +271,37 @@ const answer=[
   await loc('#cancelBuild').click();
   await loc('article').waitFor();
   assert.deepEqual(writes()[1].params.arguments,{revision:'b'.repeat(64)});
+  await loc('#openSettings').click();
+  await loc('#defaultOn:enabled').waitFor();
+  await loc('[data-pane=aboutShiye]').click();
+  assert.match(await loc('#prefVersion').innerText(),/^v\d+\./);
+  await loc('#aboutShiye a').first().click();
+  assert(calls.some(m=>m.method==='ui/open-link'&&m.params.url.endsWith('codex-chat-logger')));
+  await loc('[data-pane=readOptions]').click();
+  for(const [id,value] of [['prefSize','5'],['prefStart','last'],['prefOrder','desc']]){
+   await loc('#'+id).selectOption(value);
+   await loc('#'+id+':enabled').waitFor();
+  }
+  await loc('#closeSettings').click();
+  await loc('#page:text("5")').waitFor();
+  assert.equal(await loc('#size').inputValue(),'5');
+  await loc('#find').click();await done();
+  await loc('.match-actions button').click();
+  await loc('.located[data-turn="1"]').waitFor();
+  assert.equal(await loc('#page').innerText(),'5');
+  await loc('#returnHits').click();await done();
+  await loc('#leave').click();await done();
+  await loc('#openSettings').click();
+  await loc('#resetPrefs:enabled').click();
+  await loc('#cancelPrefs').click();
+  assert.equal(prefs.order,'desc');
+  await loc('#resetPrefs').click();
+  await loc('#confirmPrefs').click();
+  await loc('#defaultOn:enabled').waitFor();
+  assert.equal(prefs.order,'asc');
+  await loc('#closeSettings').click();
+  await loc('#page:text("1")').waitFor();
+  assert.equal(await loc('#size').inputValue(),'10');
   assert.deepEqual(network,[]);
   assert.deepEqual(errors,[]);
   console.log('Panel browser checks passed');

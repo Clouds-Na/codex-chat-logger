@@ -133,7 +133,15 @@ fly(start);
 
 // Only the host can identify the thread. Never pass a project path or ID from the UI.
 const pending=new Map();
-let serial=0,page=0,size=10,ready=false;
+let serial=0,page=0,size=10,ready=false,readingOrder='asc',pendingReading=null;
+function applyReading(){
+ if(!pendingReading)return;
+ const prefs=pendingReading;
+ pendingReading=null;
+ $('size').value=prefs.pageSize;
+ readingOrder=prefs.order;
+ return prefs.startPage==='last';
+}
 const send=body=>parent.postMessage({jsonrpc:'2.0',...body},'*');
 function request(method,params,timeout=12000){
  const id=++serial;
@@ -223,6 +231,7 @@ let viewId=0;
 async function show(target,reposition=false,restore=null){
  const id=++viewId;
  rebuildUI.reset();
+ exportUI.bind(null);
  const filter=searchUI.filter();
  const bar=document.querySelector('.pagination');
  const pinned=reposition&&bar.getBoundingClientRect().top<=1;
@@ -236,11 +245,24 @@ async function show(target,reposition=false,restore=null){
     appInfo:{name:'shiye-logs',version:'__VERSION__'},appCapabilities:{}});
    send({method:'ui/notifications/initialized',params:{}});
    ready=true;
+   try{
+    const prefs=await settingsUI.readPrefs();
+    if(prefs.revision)pendingReading=prefs;
+   }catch{} // A settings failure should not prevent reading existing logs.
+  }
+  if(id!==viewId)return;
+  if(!searchUI.active()&&pendingReading){
+   target=applyReading()?'last':0;
+   restore=null;
   }
   $('find').disabled=$('quickFind').disabled=false;
-  const data=await read({page:target,pageSize:Number($('size').value),...filter});
+  $('openSettings').disabled=false;
+  const data=await read({page:target==='last'?0:target,lastPage:target==='last',
+   pageSize:Number($('size').value),order:readingOrder,
+   ...(restore?.target?{targetTurn:restore.target}:{}),...filter});
   if(id!==viewId)return;
   rebuildUI.bind(data);
+  exportUI.bind(data);
   if(data.error)throw Error(data.error);
   page=data.page;
   size=data.pageSize;
@@ -270,7 +292,7 @@ async function show(target,reposition=false,restore=null){
   meta.hidden=true;
   $('page').textContent=$('pages').textContent='–';
   $('title').textContent=error.message==='empty'?'暂无会话日志':'暂时无法读取';
-  notice(({thread:'请从 Codex 当前会话的侧边栏打开拾页。',empty:'可从本地记录生成当前会话日志，无需发送新消息。'})[error.message]||'请检查本地日志和插件连接，然后重试。');
+  notice(({thread:'请从 Codex 当前会话的侧边栏打开拾页。',empty:'可直接导出当前会话，无需生成项目日志。也可以在项目中生成日志后阅读。'})[error.message]||'请检查本地日志和插件连接，然后重试。');
   if(error.message==='empty')rebuildUI.empty();
   $('refresh').textContent='重试';
  }finally{if(id===viewId)$('refresh').disabled=false}

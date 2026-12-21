@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "scripts"))
 import rebuild
+import export_log
 
 VERSION = json.loads((ROOT.parent / "plugin.json").read_bytes())["version"]
 HOME = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
@@ -25,10 +26,10 @@ PAGE_SIZES = (5, 10, 20)
 def html():
     def read(name):
         return (ROOT / name).read_text(encoding="utf8")
-    styles = "\n".join(map(read, ["style.css", "markdown/markdown.css", "images.css", "search.css", "rebuild.css"]))
+    styles = "\n".join(map(read, ["style.css", "markdown/markdown.css", "images.css", "search.css", "rebuild.css", "export.css", "settings.css"]))
     scripts = ["vendor/markdown-it.min.js", "vendor/purify.min.js",
                "vendor/highlight.min.js", "vendor/katex.min.js",
-               "markdown/renderer.js", "images.js", "panel.js", "rebuild.js", "search.js"]
+               "markdown/renderer.js", "images.js", "panel.js", "rebuild.js", "export.js", "settings.js", "search.js"]
     # Each UMD bundle gets its own script scope in the offline MCP resource.
     code = "</script>\n<script>".join(
         re.sub(r"</script", lambda _: r"<\/script", read(name), flags=re.I)
@@ -50,6 +51,27 @@ def tool(name, title, properties, opens=False):
 
 TOOLS = [
     tool("open_shiye", RESOURCE["name"], {}, True),
+    dict(name="read_shiye_settings", title="读取拾页设置", description="查看全局和当前项目的记录与阅读偏好。",
+         inputSchema=dict(type="object", properties={}, additionalProperties=False),
+         annotations=dict(readOnlyHint=True, destructiveHint=False, openWorldHint=False),
+         _meta=dict(ui=dict(visibility=["app"]))),
+    dict(name="update_shiye_settings", title="保存拾页设置", description="保存记录或阅读偏好，或在确认后恢复全局与当前项目默认值。",
+         inputSchema=dict(type="object", required=["key", "value", "revision"], additionalProperties=False,
+                          properties=dict(key=dict(type="string", enum=["defaultOn", "mode", "autoRebuild",
+                                                                        "pageSize", "startPage", "order", "reset"]),
+                                          value=dict(anyOf=[dict(type="boolean"),dict(type="integer", enum=list(PAGE_SIZES)),
+                                                            dict(type="string", enum=["inherit","on","off","first","last","asc","desc"])]),
+                                          revision=dict(type="string", pattern="^[a-f0-9]{64}$"))),
+         annotations=dict(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
+         _meta=dict(ui=dict(visibility=["app"]))),
+    dict(name="export_shiye_log", title="导出当前会话日志",
+         description="从当前会话的本机历史生成 ZIP、Markdown 或图文副本，不修改项目日志。",
+         inputSchema=dict(type="object", required=["kind", "action"], additionalProperties=False,
+                          properties={"token": dict(type="string", pattern="^[a-f0-9]{32}$"),
+                                      "kind": dict(type="string", enum=["zip", "md", "copy"]),
+                                      "action": dict(type="string", enum=["check", "continue", "cancel"])}),
+         annotations=dict(readOnlyHint=False, destructiveHint=True, openWorldHint=False),
+         _meta=dict(ui=dict(visibility=["app"]))),
     dict(name="rebuild_shiye_log", title="生成或重建当前会话日志",
          description="仅在用户确认后写入当前会话的 Markdown、截图与同步状态，替换前备份原日志。",
          inputSchema=dict(type="object", required=["revision"], additionalProperties=False,
@@ -67,6 +89,9 @@ TOOLS = [
         "role": {"type": "string", "enum": ["all", "user", "ai"]},
         "imagesOnly": {"type": "boolean"},
         "pageSize": {"type": "integer", "enum": list(PAGE_SIZES)},
+        "order": {"type": "string", "enum": ["asc", "desc"]},
+        "lastPage": {"type": "boolean"},
+        "targetTurn": {"type": "integer", "minimum": 1},
         "number": {"type": "integer", "minimum": 1},
     }),
 ]
@@ -245,7 +270,13 @@ def browse(meta, args, home=HOME):
         start = max(0, index - 12)
         return ("…" if start else "") + body[start:start+200].strip() + ("…" if len(body) > start+200 else "")
 
-    page = min(page, max(0, (len(matches)-1)//size))
+    if "targetTurn" in args:
+        target = args["targetTurn"]
+        if type(target) is not int or not 1 <= target <= len(turns) or len(matches) != len(turns):
+            raise ValueError()
+        page = ((target - 1) if args.get("oldest") else (len(turns) - target)) // size
+    last = max(0, (len(matches)-1)//size)
+    page = last if args.get("lastPage") is True else min(page, last)
     rows = [dict(n=item["n"], flags=item["flags"], images=item["images"], matches=count,
                  question=excerpt(q, qi), answer=excerpt(a, ai))
             for item, q, a, qi, ai, count in matches[page*size:(page+1)*size]]
@@ -253,6 +284,34 @@ def browse(meta, args, home=HOME):
                 occurrences=occurrences, images=sum(t["images"] for t in turns),
                 updated=datetime.fromtimestamp(stat.st_mtime).strftime("%m/%d %H:%M"),
                 rows=rows, pageSize=size)
+
+
+def settings_request(params):
+    log = rebuild.log
+    sid = thread_id(params.get("_meta") or {})
+    args = params.get("arguments", {})
+    write = params["name"] == "update_shiye_settings"
+    if (not sid or not isinstance(args, dict) or set(args) != ({"key", "value", "revision"} if write else set())
+            or (write and not isinstance(args["key"], str))):
+        raise ValueError()
+    try:
+        data = Path(os.environ.get("PLUGIN_DATA") or "")
+        cwd = project(HOME, sid).resolve()
+        if not data.is_absolute() or not cwd.is_dir():
+            raise log.Conflict("无法定位当前项目或插件数据目录。")
+        store = log.project_store(data, cwd)
+        if write:
+            data.mkdir(parents=True, exist_ok=True)
+            with log.project_lock(data / "recording.lock"):
+                prefs = log.recording_settings(data, store, args)
+        else:
+            prefs = log.recording_settings(data, store)
+        result = dict(prefs, project=cwd.name or str(cwd))
+    except log.Conflict as exc:
+        result = {"error": str(exc)}
+    except (OSError, ValueError, RuntimeError):
+        result = {"error": "无法读写设置，请检查当前会话、插件数据目录及文件权限。"}
+    return dict(structuredContent=result, content=[dict(type="text", text=json.dumps(result, ensure_ascii=False))])
 
 
 def route(method, params):
@@ -270,6 +329,27 @@ def route(method, params):
         return dict(resourceTemplates=[])
     if method == "resources/read" and params.get("uri") == URI:
         return dict(contents=[dict(**RESOURCE, text=html())])
+    if method == "tools/call" and params.get("name") in ("read_shiye_settings", "update_shiye_settings"):
+        return settings_request(params)
+    if method == "tools/call" and params.get("name") == "export_shiye_log":
+        args = params.get("arguments") or {}
+        sid = thread_id(params.get("_meta") or {})
+        if (not sid or not isinstance(args, dict) or args.get("kind") not in ("zip", "md", "copy")
+                or args.get("action") not in ("check", "continue", "cancel")):
+            raise ValueError()
+        if args["action"] == "check":
+            if set(args) != {"kind", "action"}:
+                raise ValueError()
+        elif (set(args) != {"kind", "action", "token"} or not isinstance(args["token"], str)
+              or not re.fullmatch("[a-f0-9]{32}", args["token"])):
+            raise ValueError()
+        try:
+            data = export_log.export(HOME, Path(os.environ.get("PLUGIN_DATA") or ""), sid, **args)
+        except rebuild.log.Conflict as exc:
+            data = {"error": str(exc)}
+        except Exception:
+            data = {"error": "导出未完成，请检查文件权限、保存位置、磁盘空间和系统窗口。"}
+        return dict(structuredContent=data, content=[dict(type="text", text=json.dumps(data, ensure_ascii=False))])
     if method == "tools/call" and params.get("name") == "rebuild_shiye_log":
         args = params.get("arguments") or {}
         sid = thread_id(params.get("_meta") or {})
@@ -295,7 +375,7 @@ def route(method, params):
         args = params.get("arguments") or {}
         if "index" in args:
             raise ValueError()
-        data = browse(params.get("_meta") or {}, {**args, "oldest": True})
+        data = browse(params.get("_meta") or {}, {**args, "oldest": args.get("order", "asc") == "asc"}, HOME)
         return dict(structuredContent=data, content=[dict(type="text", text=json.dumps(data, ensure_ascii=False))])
     raise ValueError()
 

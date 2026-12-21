@@ -86,15 +86,18 @@ def image_extension(data):
     raise ValueError("unsupported image")
 
 
-def store_image(folder, sid, url):
+def decode_image(url):
     # Never follow a path from the prompt or fetch a remote image.
     if not isinstance(url, str):
         raise ValueError("missing image")
     prefix, _, encoded = url.partition(",")
     if not re.fullmatch(r"data:image/(?:png|jpeg|jpg|webp|gif);base64", prefix, re.I):
         raise ValueError("unsupported data URI")
-    data = base64.b64decode(encoded, validate=True)
-    return store_image_bytes(folder, sid, data)
+    return base64.b64decode(encoded, validate=True)
+
+
+def store_image(folder, sid, url):
+    return store_image_bytes(folder, sid, decode_image(url))
 
 
 def store_image_bytes(folder, sid, data):
@@ -126,9 +129,7 @@ def store_image_bytes(folder, sid, data):
     return "./" + path.relative_to(folder).as_posix()
 
 
-def with_images(message, source, folder, sid):
-    if isinstance(message, str):
-        return message
+def image_urls(message, source):
     urls = []
     if message.position is not None:
         source.seek(message.position)
@@ -136,8 +137,14 @@ def with_images(message, source, folder, sid):
         urls = [part.get("image_url") for part in content if part["type"] == "input_image"]
     if len(urls) != message.count:
         urls = [None] * message.count
+    return urls
+
+
+def with_images(message, source, folder, sid):
+    if isinstance(message, str):
+        return message
     parts = [message.text] if message.text.strip() else []
-    for number, url in enumerate(urls, 1):
+    for number, url in enumerate(image_urls(message, source), 1):
         try:
             link = store_image(folder, sid, url)
             parts.append(f"![截图 {number}]({link})")
@@ -313,7 +320,79 @@ def dev_auto_rebuild(store):
     return isinstance(settings, dict) and settings.get("DEV_AUTO_REBUILD") is True
 
 
-def locate(folder, state, header, store):
+def project_store(data, cwd):
+    return data / "sync" / digest(os.path.normcase(str(cwd.resolve())).encode())
+
+
+READING_OPTIONS = {"pageSize": (10, 5, 20), "startPage": ("first", "last"), "order": ("asc", "desc")}
+
+
+def recording_settings(data, store, change=None):
+    """Both the isolated hook and the panel use this per-installation configuration."""
+    if not data.is_absolute():
+        raise Conflict("找不到插件数据目录")
+    path = data / "recording.json"
+    if linked(path):
+        raise Conflict("自动记录设置不能使用链接文件")
+    try:
+        config = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        config = {"defaultOn": True, "projects": {}}
+    except (OSError, ValueError) as exc:
+        raise Conflict("无法读取 recording.json，已暂停自动记录，请检查插件设置文件") from exc
+    invalid = "recording.json 格式有误，已暂停自动记录，请检查插件设置文件"
+    if (not isinstance(config, dict) or type(config.get("defaultOn")) is not bool
+            or not isinstance(config.get("projects"), dict)):
+        raise Conflict(invalid)
+    local = config["projects"].get(store.name, {})
+    if not isinstance(local, dict):
+        raise Conflict(invalid)
+
+    def resolved():
+        mode = local.get("mode", "inherit")
+        rebuild = local["autoRebuild"] if "autoRebuild" in local else dev_auto_rebuild(store)
+        if mode not in ("inherit", "on", "off") or type(rebuild) is not bool:
+            raise Conflict(invalid)
+        default = config["defaultOn"]
+        # Invalid display preferences must not interrupt the automatic logger.
+        reading = {}
+        for key, choices in READING_OPTIONS.items():
+            raw = config.get(key)
+            reading[key] = raw if type(raw) is type(choices[0]) and raw in choices else choices[0]
+        token = digest(json.dumps([store.name, default, mode, rebuild, reading]).encode())
+        return dict(**reading, defaultOn=default, mode=mode, autoRebuild=rebuild, revision=token,
+                    enabled=default if mode == "inherit" else mode == "on")
+
+    current = resolved()
+    if change is None:
+        return current
+    if change.get("revision") != current["revision"]:
+        raise Conflict("设置已在其他窗口更改，请重新读取后再试。")
+    key, value = change["key"], change["value"]
+    if key == "reset" and value is True:
+        config["defaultOn"] = True
+        for field in READING_OPTIONS:
+            config.pop(field, None)
+        # Explicit false overrides an old DEV_AUTO_REBUILD opt-in.
+        local.update(mode="inherit", autoRebuild=False)
+        config["projects"][store.name] = local
+    elif (key in READING_OPTIONS and type(value) is type(READING_OPTIONS[key][0])
+          and value in READING_OPTIONS[key]):
+        config[key] = value
+    elif key == "defaultOn" and type(value) is bool:
+        config[key] = value
+    elif ((key == "mode" and value in ("inherit", "on", "off"))
+          or (key == "autoRebuild" and type(value) is bool)):
+        local[key] = value
+        config["projects"][store.name] = local
+    else:
+        raise ValueError("invalid setting")
+    result = resolved()
+    save(path, config)
+    return result
+
+
+def locate(folder, state, header, store, auto_rebuild=None):
     if state:
         name = state["filename"]
         path = folder / name
@@ -325,7 +404,9 @@ def locate(folder, state, header, store):
             try:
                 path.lstat()
             except FileNotFoundError:
-                if dev_auto_rebuild(store):
+                if auto_rebuild is None:
+                    auto_rebuild = dev_auto_rebuild(store)
+                if auto_rebuild:
                     if folder.exists() and any(
                         owns(p, header) for p in folder.iterdir() if p.suffix.lower() == ".md"
                     ):
@@ -396,7 +477,7 @@ def recover_rebuild(folder, state_path, sid):
     journal.unlink()
 
 
-def sync_once(source, folder, state_path, sid, tid, title, write_deadline=None):
+def sync_once(source, folder, state_path, sid, tid, title, write_deadline=None, *, auto_rebuild=None):
     header = f"<!-- codex-session-id: {sid} -->\n".encode()
     recover_rebuild(folder, state_path, sid)
     state = load_state(state_path)
@@ -405,7 +486,7 @@ def sync_once(source, folder, state_path, sid, tid, title, write_deadline=None):
         return False
     if linked(folder):
         raise Conflict("会话日志目录不能是链接")
-    old = locate(folder, state, header, state_path.parent)
+    old = locate(folder, state, header, state_path.parent, auto_rebuild)
     rebuilding = bool(state) and old is None
     size = old.stat().st_size if old else 0
     with source.open("rb") as f:
@@ -507,15 +588,21 @@ def sync(event, data, home, wait=15):
     if not cwd.is_absolute() or not cwd.is_dir() or not source.is_absolute():
         raise Conflict("无法定位本地会话或工作目录")
     cwd = cwd.resolve()
-    store = data / "sync" / digest(os.path.normcase(str(cwd)).encode())
+    store = project_store(data, cwd)
+    if not recording_settings(data, store)["enabled"]:
+        return
     store.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + wait
     delay = 0.1
     while True:
         with project_lock(store / "sync.lock"):
+            settings = recording_settings(data, store)
+            if not settings["enabled"]:
+                return
             title = title_for(home / "session_index.jsonl", sid)
             if sync_once(source, cwd / "会话日志", store / (sid + ".json"), sid, tid, title,
-                         deadline if hook == "Interrupt" and wait else None):
+                         deadline if hook == "Interrupt" and wait else None,
+                         auto_rebuild=settings["autoRebuild"]):
                 return
         remaining = deadline - time.monotonic()
         if remaining <= 0:

@@ -88,10 +88,7 @@ def publish(folder, target, staged, state_path, state, sid, original, body):
     return backup.relative_to(folder).as_posix() if backup else None
 
 
-def rebuild(home, data, sid, expected):
-    start = time.monotonic()
-    if not data.is_absolute() or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", sid):
-        raise log.Conflict("无法定位插件状态目录或会话")
+def session_source(home, sid):
     sessions = home / "sessions"
     sources = list(sessions.glob(f"*/*/*/*-{sid}.jsonl"))
     if len(sources) != 1 or sources[0].resolve() != sessions.resolve() / sources[0].relative_to(sessions):
@@ -107,6 +104,14 @@ def rebuild(home, data, sid, expected):
             or not cwd.is_absolute() or not cwd.is_dir()):
         raise log.Conflict("当前会话与项目目录不匹配")
     cwd = cwd.resolve()
+    return source, cwd
+
+
+def rebuild(home, data, sid, expected):
+    start = time.monotonic()
+    if not data.is_absolute() or not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", sid):
+        raise log.Conflict("无法定位插件状态目录或会话")
+    source, cwd = session_source(home, sid)
     folder = cwd / "会话日志"
     store = data / "sync" / log.digest(os.path.normcase(str(cwd)).encode())
     store.mkdir(parents=True, exist_ok=True)

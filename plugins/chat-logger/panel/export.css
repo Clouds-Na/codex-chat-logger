@@ -1,0 +1,23 @@
+#openExport:enabled,#exportDialog button:enabled{cursor:pointer}
+body:has(#exportDialog[open]){overflow:hidden}
+#exportDialog{--action:#8aebda;--on-action:#123047;--tint:#ffffff07;position:fixed;inset:0;margin:auto;width:min(392px,calc(100% - 26px));max-width:none;max-height:92vh;overflow:auto;overscroll-behavior:contain;padding:clamp(16px,5vw,24px);border-radius:22px;background:linear-gradient(140deg,#242c4b,#171c33 65%);color:var(--text);border:1px solid var(--line);box-shadow:0 20px 65px #05092040}
+.day #exportDialog{--action:#08786f;--on-action:white;--tint:#ffffffb0;background:linear-gradient(145deg,#ecf8ff,#fff 60%)}
+#exportDialog::backdrop{background:#080d246e;backdrop-filter:blur(5px)}
+#exportDialog [hidden]{display:none!important}
+#closeExport{margin-left:auto;font-size:24px;line-height:30px;width:30px;color:var(--sub);border-radius:50%}
+#closeExport:hover{background:var(--line)}
+#exportInfo{white-space:pre-line;overflow-wrap:anywhere;line-height:1.8;color:var(--sub);margin:14px 0 18px}
+#exportChoices,#exportActions{display:grid;gap:10px}
+#exportChoices button,#exportActions button{border:1px solid var(--line);border-radius:14px;padding:11px 12px;background:var(--tint);font-weight:600}
+#exportChoices button{display:flex;align-items:center;gap:12px;text-align:left;--accent:var(--action)}
+#exportChoices button:first-child{--accent:#8caeff}
+#exportChoices button:last-child{--accent:#c1a6ff}
+.day #exportChoices button:first-child{--accent:#316ad0}
+.day #exportChoices button:last-child{--accent:#8055bd}
+#exportChoices .ico{width:38px;height:38px;padding:8px;color:var(--accent);background:color-mix(in srgb,currentColor 12%,transparent);border-radius:12px}
+#exportChoices small{display:block;font-size:12px;color:var(--sub);font-weight:400;margin-top:2px}
+#exportChoices>small{line-height:1.65;padding:0 3px}
+#exportChoices button:hover,#exportActions button:hover{border-color:var(--accent,var(--action))}
+#exportActions #skipExport{background:var(--action);color:var(--on-action)}
+#exportActions #finishExport{border:0;color:var(--sub);background:none;padding:5px}
+@media(prefers-reduced-motion:no-preference){#exportDialog[open]{animation:appear .18s ease-out}}

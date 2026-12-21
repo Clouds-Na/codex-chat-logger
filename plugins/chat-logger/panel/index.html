@@ -112,8 +112,8 @@
 <div class="tools" aria-label="工具栏">
 <button id="find" disabled aria-expanded="false" aria-controls="finder" style="--c:#a8c9ff"><i><svg class="ico"><use href="#search"/></svg></i>搜索</button>
 <button id="rebuild" disabled style="--c:#ffb9a7"><i><svg class="ico"><use href="#reset"/></svg></i>重建</button>
-<button disabled aria-disabled="true" style="--c:#c9afff"><i><svg class="ico"><use href="#settings"/></svg></i>设置</button>
-<button disabled aria-disabled="true" style="--c:#8aebda"><i><svg class="ico"><use href="#export"/></svg></i>导出</button>
+<button id="openSettings" disabled aria-haspopup="dialog" style="--c:#c9afff"><i><svg class="ico"><use href="#settings"/></svg></i>设置</button>
+<button id="openExport" disabled aria-haspopup="dialog" style="--c:#8aebda"><i><svg class="ico"><use href="#export"/></svg></i>导出</button>
 </div>
 <section class="session">
 <svg viewBox="0 0 160 130" fill="none" stroke="#c8bcff" stroke-width=".8">
@@ -164,6 +164,63 @@
  <div class="build-top"><svg class="ico"><use href="#reset"/></svg><h2 id="rebuildTitle"></h2></div>
  <p id="rebuildDetail" role="status"></p>
  <div class="build-actions"><button id="cancelBuild" autofocus>取消</button><button id="confirmBuild"></button></div>
+</dialog>
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+ <div class="build-top"><svg class="ico"><use href="#settings"/></svg><h2 id="settingsTitle">设置</h2>
+ <button id="closeSettings" aria-label="关闭设置" autofocus>×</button></div>
+ <nav id="prefTabs" aria-label="设置分类">
+  <button data-pane="recordOptions" aria-pressed="true">常规</button>
+  <button data-pane="readOptions" aria-pressed="false">阅读</button>
+  <button data-pane="aboutShiye" aria-pressed="false">关于</button>
+ </nav>
+ <section id="recordOptions" hidden>
+  <label class="pref-row"><span>默认自动记录<small>适用于所有跟随全局设置的项目</small></span>
+   <input type="checkbox" role="switch" aria-label="默认自动记录" id="defaultOn"></label>
+  <div class="pref-project">
+   <small>当前项目</small>
+   <strong id="prefProject"></strong>
+   <label class="pref-row">自动记录<select id="recordMode">
+    <option value="inherit">跟随全局</option><option value="on">始终开启</option><option value="off">始终关闭</option>
+   </select></label>
+   <div id="recordEffective"></div>
+   <label class="pref-row"><span>删除后自动重建<small id="rebuildHint"></small></span>
+    <input type="checkbox" role="switch" aria-label="删除后自动重建" aria-describedby="rebuildHint" id="autoRebuild"></label>
+  </div>
+  <p>关闭只暂停自动写入，已有日志仍保留。重新开启后，下次同步会补录暂停期间的对话。</p>
+ </section>
+ <section id="readOptions" hidden>
+  <label class="pref-row">默认每页展示<select id="prefSize"><option value="5">5 条</option><option value="10">10 条</option><option value="20">20 条</option></select></label>
+  <label class="pref-row">默认打开位置<select id="prefStart"><option value="first">第一页</option><option value="last">最后一页</option></select></label>
+  <label class="pref-row">对话排序<select id="prefOrder"><option value="asc">正序 · 旧到新</option><option value="desc">倒序 · 新到旧</option></select></label>
+  <div id="prefPreview"><strong id="prefExample"></strong><small id="prefTip"></small></div>
+  <p>应用于所有项目。分页栏临时切换条数不会改动默认值。排序保留原轮次编号。</p>
+ </section>
+ <section id="aboutShiye" hidden>
+  <div class="about-banner"><svg class="ico"><use href="#book"/></svg><strong>拾页 · 会话日志</strong><small id="prefVersion"></small></div>
+  <div class="pref-row">开发者<span>Clouds-Na</span></div>
+  <div class="pref-row">许可证<span>MIT</span></div>
+  <div class="about-links"><a href="https://github.com/Clouds-Na/codex-chat-logger">GitHub 仓库 ↗</a><a href="https://github.com/Clouds-Na/codex-chat-logger/issues">问题反馈 ↗</a></div>
+  <p id="aboutError" role="status"></p>
+ </section>
+ <section id="resetOptions" hidden>
+  <h3>恢复默认设置？</h3>
+  <p>全局自动记录将开启，所有跟随全局的项目都会生效。当前项目改为跟随全局，并关闭删除后自动重建。</p>
+  <p>阅读恢复为每页 10 条、第一页、正序。保留其他项目的独立设置、主题、日志、图片和同步进度。</p>
+  <div class="build-actions"><button id="cancelPrefs">取消</button><button id="confirmPrefs">确认恢复</button></div>
+ </section>
+ <div class="pref-footer"><button id="resetPrefs" hidden>恢复默认设置</button><span id="settingsStatus" role="status"></span><button id="retrySettings" hidden>重新读取</button></div>
+</dialog>
+<dialog id="exportDialog" aria-labelledby="exportTitle" aria-describedby="exportInfo">
+ <div class="build-top"><svg class="ico"><use href="#export"/></svg><h2 id="exportTitle">导出会话</h2>
+ <button id="closeExport" aria-label="关闭导出" autofocus>×</button></div>
+ <p id="exportInfo" role="status"></p>
+ <div id="exportChoices">
+  <button data-kind="zip"><svg class="ico" viewBox="0 0 24 24"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg><span>导出压缩包<small>将 Markdown 和截图打包为 ZIP</small></span></button>
+  <button data-kind="copy"><svg class="ico" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg><span>复制图文文件<small>复制到剪贴板，可粘贴到文件夹</small></span></button>
+  <button data-kind="md"><svg class="ico" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h4"/></svg><span>导出 Markdown<small>仅保存文字，截图保留占位</small></span></button>
+  <small>包含暂停记录期间的对话，不含手写批注。正文中的其他链接和本机路径会保留，分享前请检查。</small>
+ </div>
+ <div id="exportActions"><button id="skipExport">继续导出</button><button id="finishExport">取消</button></div>
 </dialog>
 <dialog id="viewer" aria-label="本轮图片预览">
  <div class="viewer-head">

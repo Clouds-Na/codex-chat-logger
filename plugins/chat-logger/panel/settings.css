@@ -1,0 +1,49 @@
+#openSettings:enabled,#settingsDialog :is(button,input,select):enabled{cursor:pointer}
+body:has(#settingsDialog[open]){overflow:hidden}
+#settingsDialog{--action:#cbbaff;--panel:#ffffff08;--field:#242944;--active:#75e1cb;position:fixed;inset:0;margin:auto;width:min(406px,calc(100% - 26px));max-width:none;max-height:92vh;overflow:auto;overscroll-behavior:contain;padding:clamp(16px,5vw,24px);border-radius:22px;background:linear-gradient(145deg,#282b50,#171c33 65%);color:var(--text);border:1px solid var(--line);box-shadow:0 20px 65px #05092040}
+.day #settingsDialog{--action:#7852c4;--active:#097665;--panel:#ffffffd9;--field:white;background:linear-gradient(145deg,#f0edff,#f6fbff 60%)}
+#settingsDialog::backdrop{background:#080d246e;backdrop-filter:blur(5px)}
+#closeSettings{margin-left:auto;font-size:24px;line-height:30px;width:30px;color:var(--sub);border-radius:50%}
+#closeSettings:hover{background:var(--line)}
+#recordOptions small,#recordOptions p,.pref-footer{display:block;color:var(--sub);font-size:12px;font-weight:400;line-height:1.65}
+#recordOptions>label{padding:18px 2px}
+.pref-row,.pref-footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pref-row{font-weight:600}
+.pref-row small{margin-top:4px}
+.pref-project{padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.pref-project strong{display:block;overflow-wrap:anywhere;font-size:16px;margin:2px 0 14px}
+.pref-project select{font:inherit;font-weight:400;font-size:13px;border-radius:10px;padding:7px;color:inherit;background:var(--field);border:1px solid var(--line)}
+#recordEffective{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--sub);padding:9px 0 14px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+#recordEffective[data-on=true]{color:var(--active)}
+#recordEffective:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pref-row input{appearance:none;flex:none;box-sizing:border-box;margin:0;padding:3px;width:40px;height:24px;border-radius:20px;background:#8995ac}
+.pref-row input:checked{background:#8262d6}
+.pref-row input:before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #2224}
+.pref-row input:checked:before{transform:translateX(16px)}
+.pref-row input:disabled{opacity:.48}
+#recordOptions p{margin:14px 2px}
+.pref-footer{border-top:1px solid var(--line);padding-top:12px;justify-content:flex-end}
+#retrySettings{color:var(--action);flex:none}
+#settingsDialog [hidden]{display:none!important}
+#prefTabs,.about-links{display:flex;gap:5px;margin:14px 0 2px}
+#prefTabs{background:var(--line);border-radius:13px;padding:4px}
+#prefTabs button{flex:1;border-radius:10px;padding:6px 0;color:var(--sub);font-size:13px}
+#prefTabs button[aria-pressed=true]{background:var(--field);color:var(--action);box-shadow:0 2px 6px #0c163117;font-weight:600}
+#readOptions .pref-row,#aboutShiye .pref-row{padding:14px 1px;border-bottom:1px solid var(--line)}
+#readOptions select{font:inherit;font-size:13px;font-weight:400;padding:7px 5px;border:1px solid var(--line);border-radius:9px;color:var(--text);background:var(--field)}
+#prefPreview,.about-banner{padding:14px;margin-top:15px;background:linear-gradient(120deg,#9e79ff18,#48cace0f);border:1px solid var(--line);border-radius:14px}
+#prefPreview small,.about-banner small{display:block;color:var(--sub);margin-top:4px}
+#readOptions p,#resetOptions p,#aboutError{font-size:12px;color:var(--sub);overflow-wrap:anywhere;line-height:1.8}
+#readOptions p,#resetOptions p{margin:12px 2px}
+.about-banner{text-align:center}
+.about-banner .ico{display:block;margin:6px auto 9px;color:var(--action);width:30px;height:30px}
+.about-banner strong{font-size:17px}
+#aboutShiye span{font-weight:400;color:var(--sub)}
+.about-links a{flex:1;text-align:center;text-decoration:none;color:var(--action);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 0;font-size:13px}
+#resetPrefs{color:var(--action);margin-right:auto}
+#resetOptions .build-actions button{border:1px solid var(--line)}
+#confirmPrefs{background:#7252be;color:white}
+@media(prefers-reduced-motion:no-preference){
+ #settingsDialog[open]{animation:appear .18s ease-out}
+ .pref-row input:before{transition:transform .16s ease}
+}
